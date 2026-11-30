@@ -2,7 +2,7 @@
 
 ```bash
 flutter pub get
-flutter run -d chrome --web-port 5050 --dart-define=API_BASE_URL=https://backend.test/api
+flutter run -d chrome --web-port 5050   # API defaults to http://127.0.0.1:8000/api
 flutter test
 ```
 

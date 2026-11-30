@@ -12,4 +12,4 @@ php artisan test
 - Services: `app/Services` (progress, signed statements) · Log redaction: `app/Logging`, `app/Support`
 - API description: [`../docs/openapi.yaml`](../docs/openapi.yaml)
 
-Full setup, HTTPS with Herd, configuration and evidence scripts: see the repository [README](../README.md).
+Full setup, HTTPS notes, configuration and evidence scripts: see the repository [README](../README.md).
