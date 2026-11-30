@@ -1,16 +1,13 @@
-# frontend
+# Community Service Hours Tracker: Flutter Web client
 
-A new Flutter project.
+```bash
+flutter pub get
+flutter run -d chrome --web-port 5050 --dart-define=API_BASE_URL=https://backend.test/api
+flutter test
+```
 
-## Getting Started
+- `lib/services/api_service.dart`: API client (in-memory session, expiry handling, bounded retry)
+- `lib/validators.dart`: client validation rules that mirror the Laravel rules
+- `test/`: validator, API-client state and widget/responsive tests
 
-This project is a starting point for a Flutter application.
-
-A few resources to get you started if this is your first Flutter project:
-
-- [Lab: Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Cookbook: Useful Flutter samples](https://docs.flutter.dev/cookbook)
-
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+Full setup, configuration and evidence instructions: see the repository [README](../README.md).

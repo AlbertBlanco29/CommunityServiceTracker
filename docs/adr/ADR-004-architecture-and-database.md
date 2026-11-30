@@ -1,0 +1,7 @@
+# ADR-004: Flutter Web client + Laravel REST API; MySQL for development, in-memory SQLite for tests
+
+- **Status:** Accepted (Week 17, confirming earlier practice)
+- **Context:** The module requires Flutter Web. The workflow needs server-enforced roles, transactional capacity checks, and idempotent retries. The team's local `.env` uses **MySQL** (`community_service_db` on 127.0.0.1:3306). The automated test suite runs on **in-memory SQLite** (see `phpunit.xml`), so tests need no database server and never touch real data.
+- **Decision:** Keep the separated client/API architecture (see ARCHITECTURE.md §4 for alternatives). Use MySQL/MariaDB for development, demos, load tests and the recovery drill. Use in-memory SQLite for PHPUnit. The code uses only portable query-builder features plus `LOWER()` and `count(*)`, so both engines work.
+- **Consequences:** On SQLite, `lockForUpdate()` does nothing (writes are serialised instead). The automated tests therefore prove the *logic* of the capacity and idempotency rules, not real row locking. Row locking is exercised only on MySQL. Optional check before a pilot: run the suite once against a throw-away MySQL database (`DB_CONNECTION=mysql DB_DATABASE=community_service_test php artisan test`). The MySQL server must be running before `migrate`, the demo, the evidence scripts and the drill (connection refused = server not started).
+- **Review condition:** Before a pilot, or if concurrent-write defects appear.

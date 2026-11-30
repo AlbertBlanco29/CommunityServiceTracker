@@ -1,0 +1,733 @@
+openapi: 3.0.3
+info:
+  title: Community Service Hours Tracker API
+  version: "1.0.0"
+  description: |
+    Backend API for the Community Service Hours Tracker (Project 20).
+
+    **Authentication.** `POST /login` returns a Laravel Sanctum bearer token
+    with an `expires_at` time (default 120 minutes). Send it as
+    `Authorization: Bearer <token>`. Missing, revoked, altered or expired tokens
+    get `401` with `code: unauthenticated`.
+
+    **Authorization.** Roles come from the server-side user record:
+    `student` and `admin` (coordinator). Wrong role → `403` with `code: forbidden`.
+
+    **Transport.** When `SECURITY_REQUIRE_HTTPS=true`, plain-HTTP calls get `403`
+    with `code: https_required`. All responses carry `Cache-Control: no-store`
+    and defensive headers; HSTS is sent over HTTPS.
+
+    **Rate limits.** Sign-in/registration: 5 attempts per minute per email + IP.
+    Authenticated calls: 300 per minute per user (configurable). Exceeding a
+    limit returns `429` with `retryable: true` and a `Retry-After` header.
+
+    **Errors.** Every error is JSON with at least a `message`. Validation errors
+    (`422`) also include `errors` keyed by field name.
+
+    This file is checked against the real route list by
+    `backend/tests/Feature/OpenApiContractTest.php`.
+  contact:
+    name: Project 20 team
+servers:
+  - url: https://backend.test/api
+    description: Local development over HTTPS (Laravel Herd, `herd secure`)
+  - url: http://127.0.0.1:8000/api
+    description: Local development (`php artisan serve`, HTTP only)
+tags:
+  - name: Auth
+  - name: Activities
+  - name: Reservations
+  - name: Service hours
+  - name: Progress
+  - name: Operations
+
+security:
+  - bearerAuth: []
+
+paths:
+  /health:
+    get:
+      tags: [Operations]
+      summary: Health and readiness signal
+      description: Checks that the API can read the database. No personal data.
+      security: []
+      responses:
+        "200":
+          description: Healthy
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Health" }
+        "503":
+          description: Database unavailable
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Health" }
+
+  /register:
+    post:
+      tags: [Auth]
+      summary: Register a student account
+      description: Public registration always creates a `student`. Any `role` sent is ignored. Email is case-insensitive.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, email, password, password_confirmation]
+              properties:
+                name: { type: string, maxLength: 255 }
+                email: { type: string, format: email, maxLength: 255 }
+                password: { type: string, minLength: 8, description: "Must contain letters and numbers." }
+                password_confirmation: { type: string }
+      responses:
+        "201":
+          description: Account created and signed in
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Session" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+
+  /login:
+    post:
+      tags: [Auth]
+      summary: Sign in
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: { type: string, format: email }
+                password: { type: string }
+      responses:
+        "200":
+          description: Signed in
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Session" }
+        "401":
+          description: Wrong email or password (same message for both)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { message: Invalid email or password., code: invalid_credentials }
+        "403": { $ref: "#/components/responses/HttpsRequired" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+
+  /logout:
+    post:
+      tags: [Auth]
+      summary: Revoke the current token
+      responses:
+        "200": { $ref: "#/components/responses/Message" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+
+  /user:
+    get:
+      tags: [Auth]
+      summary: Current user (minimal fields)
+      responses:
+        "200":
+          description: Current user
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  user: { $ref: "#/components/schemas/User" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+
+  /activities:
+    get:
+      tags: [Activities]
+      summary: List activities with remaining slots
+      responses:
+        "200":
+          description: Activities ordered by date
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message: { type: string }
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/Activity" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+    post:
+      tags: [Activities]
+      summary: Create an activity (admin)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ActivityInput" }
+      responses:
+        "201": { $ref: "#/components/responses/ActivityResponse" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+
+  /activities/{activity}:
+    parameters:
+      - $ref: "#/components/parameters/ActivityId"
+    get:
+      tags: [Activities]
+      summary: One activity
+      responses:
+        "200": { $ref: "#/components/responses/ActivityResponse" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    put:
+      tags: [Activities]
+      summary: Update an activity (admin)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ActivityUpdate" }
+      responses:
+        "200": { $ref: "#/components/responses/ActivityResponse" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422":
+          description: Invalid input, or capacity below existing reservations
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ValidationError" }
+    patch:
+      tags: [Activities]
+      summary: Partially update an activity (admin)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ActivityUpdate" }
+      responses:
+        "200": { $ref: "#/components/responses/ActivityResponse" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+    delete:
+      tags: [Activities]
+      summary: Delete an activity without reservations (admin)
+      responses:
+        "200": { $ref: "#/components/responses/Message" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          description: Activity has reservations
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
+  /reservations:
+    get:
+      tags: [Reservations]
+      summary: List reservations (students see only their own)
+      responses:
+        "200":
+          description: Reservations
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message: { type: string }
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/Reservation" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+    post:
+      tags: [Reservations]
+      summary: Reserve an activity (student) with bounded, idempotent retry
+      description: |
+        The client generates `request_key` (UUID) once and reuses it for every
+        retry, sending `X-Automation-Attempt: 1..3`. A repeated key returns the
+        original reservation (`replayed: true`) instead of creating a duplicate.
+        Retry only when `retryable` is `true` (HTTP 503/429). After attempt 3
+        the failure is permanent and logged for human action.
+      parameters:
+        - in: header
+          name: X-Automation-Attempt
+          schema: { type: integer, minimum: 1, maximum: 3, default: 1 }
+        - in: header
+          name: X-Test-Failure
+          description: LOCAL environment only (ignored elsewhere). Simulates failures for Week 13 evidence.
+          schema: { type: string, enum: [transient_once, persistent_transient] }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [activity_id, request_key]
+              properties:
+                activity_id: { type: integer, minimum: 1 }
+                request_key: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Repeated request key; the existing reservation is returned
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ReservationResult" }
+        "201":
+          description: Reserved (recovered = true when it succeeded on a retry)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ReservationResult" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403":
+          description: Only students can reserve (permanent failure, not retryable)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RetryableError" }
+        "404":
+          description: Activity not found
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RetryableError" }
+        "409":
+          description: Full, already reserved, already approved, or request key used by someone else
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RetryableError" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+        "503":
+          description: Temporary failure (retryable true) or retry limit reached (retryable false)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RetryableError" }
+
+  /service-hours:
+    get:
+      tags: [Service hours]
+      summary: List submissions (students see only their own)
+      responses:
+        "200":
+          description: Submissions
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message: { type: string }
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/ServiceHour" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+    post:
+      tags: [Service hours]
+      summary: Submit (or resubmit after rejection) attendance hours (student)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reservation_id, hours, description]
+              properties:
+                reservation_id: { type: integer, minimum: 1 }
+                hours: { type: number, exclusiveMinimum: true, minimum: 0, maximum: 24, multipleOf: 0.01 }
+                description: { type: string, maxLength: 2000 }
+      responses:
+        "201":
+          description: Submitted, awaiting coordinator approval
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ServiceHourResponse" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404":
+          description: Reservation not found or not yours (identical response for both)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "409":
+          description: Already pending or approved
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "422":
+          description: Invalid input, or the activity date has not arrived yet
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ValidationError" }
+        "503":
+          description: Temporary server or database failure
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
+  /service-hours/{serviceHour}/approve:
+    parameters:
+      - $ref: "#/components/parameters/ServiceHourId"
+    patch:
+      tags: [Service hours]
+      summary: Approve a pending submission (admin)
+      responses:
+        "200":
+          description: Approved
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ServiceHourResponse" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          description: Not pending (already approved or rejected)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
+  /service-hours/{serviceHour}/reject:
+    parameters:
+      - $ref: "#/components/parameters/ServiceHourId"
+    patch:
+      tags: [Service hours]
+      summary: Reject a pending submission with a reason (admin)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason: { type: string, minLength: 5, maxLength: 1000 }
+      responses:
+        "200":
+          description: Rejected; the reason is stored in `rejection_reason`
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ServiceHourResponse" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          description: Not pending
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+
+  /progress:
+    get:
+      tags: [Progress]
+      summary: Remaining-hour summary
+      description: Students always get their own summary. Admins must pass `student_id`.
+      parameters:
+        - in: query
+          name: student_id
+          required: false
+          description: Required for admins; ignored for students.
+          schema: { type: integer, minimum: 1 }
+      responses:
+        "200":
+          description: Progress summary
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message: { type: string }
+                  data: { $ref: "#/components/schemas/Progress" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+
+  /progress/certificate:
+    get:
+      tags: [Progress]
+      summary: Issue an HMAC-signed progress statement (student)
+      description: |
+        Returns `certificate` = `base64url(payload).base64url(HMAC-SHA256)`.
+        The payload is readable (not encrypted) but cannot be changed without
+        detection. It expires after `CERTIFICATE_TTL_DAYS` (default 30).
+      responses:
+        "200":
+          description: Signed statement
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message: { type: string }
+                  data:
+                    type: object
+                    properties:
+                      certificate: { type: string }
+                      payload: { $ref: "#/components/schemas/CertificatePayload" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+  /progress/certificate/verify:
+    post:
+      tags: [Progress]
+      summary: Verify a progress statement (admin)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [certificate]
+              properties:
+                certificate: { type: string, maxLength: 4096 }
+      responses:
+        "200":
+          description: Authentic and current
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/VerificationResult" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "422":
+          description: "Tampered, expired or malformed (see `result`). Content is only returned for authentic statements."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/VerificationResult" }
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      description: Sanctum token from /login. Expires at `expires_at`.
+
+  parameters:
+    ActivityId:
+      in: path
+      name: activity
+      required: true
+      schema: { type: integer }
+    ServiceHourId:
+      in: path
+      name: serviceHour
+      required: true
+      schema: { type: integer }
+
+  responses:
+    Message:
+      description: Success message
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              message: { type: string }
+    Unauthenticated:
+      description: Missing, invalid, revoked or expired token
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example: { message: Your session is missing, invalid, or has expired. Please sign in again., code: unauthenticated }
+    Forbidden:
+      description: Authenticated but the role is not allowed
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example: { message: You do not have permission to perform this action., code: forbidden }
+    HttpsRequired:
+      description: Plain HTTP refused (SECURITY_REQUIRE_HTTPS=true)
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example: { message: HTTPS is required for this API., code: https_required }
+    NotFound:
+      description: Resource not found
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example: { message: The requested resource was not found., code: not_found }
+    ValidationError:
+      description: Input failed validation
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ValidationError" }
+    TooManyRequests:
+      description: Rate limit exceeded
+      headers:
+        Retry-After:
+          schema: { type: integer }
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/RetryableError" }
+    ActivityResponse:
+      description: One activity
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              message: { type: string }
+              data: { $ref: "#/components/schemas/Activity" }
+
+  schemas:
+    Error:
+      type: object
+      required: [message]
+      properties:
+        message: { type: string }
+        code: { type: string }
+    RetryableError:
+      allOf:
+        - $ref: "#/components/schemas/Error"
+        - type: object
+          properties:
+            retryable: { type: boolean }
+            attempt: { type: integer }
+            retry_limit: { type: integer }
+    ValidationError:
+      type: object
+      properties:
+        message: { type: string }
+        errors:
+          type: object
+          additionalProperties:
+            type: array
+            items: { type: string }
+    Health:
+      type: object
+      properties:
+        status: { type: string, enum: [ok, degraded] }
+        checks:
+          type: object
+          properties:
+            database: { type: string, enum: [ok, unavailable] }
+        database_latency_ms: { type: number }
+        version: { type: string }
+        environment: { type: string }
+        time: { type: string, format: date-time }
+    User:
+      type: object
+      properties:
+        id: { type: integer }
+        name: { type: string }
+        email: { type: string, format: email }
+        role: { type: string, enum: [student, admin] }
+    UserSummary:
+      type: object
+      description: Data-minimised user record nested in other resources.
+      properties:
+        id: { type: integer }
+        name: { type: string }
+        email: { type: string, format: email }
+    Session:
+      type: object
+      properties:
+        message: { type: string }
+        token: { type: string, description: "Bearer token. Keep in memory only; never log it." }
+        expires_at: { type: string, format: date-time }
+        user: { $ref: "#/components/schemas/User" }
+    ActivityInput:
+      type: object
+      required: [title, category, location, activity_date, estimated_hours, capacity]
+      properties:
+        title: { type: string, maxLength: 150 }
+        category: { type: string, maxLength: 100 }
+        description: { type: string, maxLength: 2000, nullable: true }
+        location: { type: string, maxLength: 180 }
+        activity_date: { type: string, format: date, description: "Today or later" }
+        estimated_hours: { type: integer, minimum: 1, maximum: 24 }
+        capacity: { type: integer, minimum: 1, maximum: 1000 }
+    ActivityUpdate:
+      type: object
+      properties:
+        title: { type: string, maxLength: 150 }
+        category: { type: string, maxLength: 100 }
+        description: { type: string, maxLength: 2000, nullable: true }
+        location: { type: string, maxLength: 180 }
+        activity_date: { type: string, format: date }
+        estimated_hours: { type: integer, minimum: 1, maximum: 24 }
+        capacity: { type: integer, minimum: 1, maximum: 1000, description: "Not below existing reservations" }
+        status: { type: string, enum: [available, reserved, approved] }
+    Activity:
+      allOf:
+        - $ref: "#/components/schemas/ActivityInput"
+        - type: object
+          properties:
+            id: { type: integer }
+            status: { type: string, enum: [available, reserved, approved] }
+            reservations_count: { type: integer }
+            remaining_slots: { type: integer }
+            created_at: { type: string, format: date-time }
+            updated_at: { type: string, format: date-time }
+    Reservation:
+      type: object
+      properties:
+        id: { type: integer }
+        activity_id: { type: integer }
+        student_id: { type: integer }
+        status: { type: string, enum: [reserved, completed, cancelled] }
+        request_key: { type: string, format: uuid }
+        reserved_at: { type: string, format: date-time }
+        activity: { $ref: "#/components/schemas/Activity" }
+        student: { $ref: "#/components/schemas/UserSummary" }
+    ReservationResult:
+      type: object
+      properties:
+        message: { type: string }
+        replayed: { type: boolean }
+        recovered: { type: boolean }
+        data: { $ref: "#/components/schemas/Reservation" }
+    ServiceHour:
+      type: object
+      properties:
+        id: { type: integer }
+        reservation_id: { type: integer }
+        hours: { type: string, example: "4.00", description: "Decimal with 2 places" }
+        description: { type: string }
+        approval_status: { type: string, enum: [pending, approved, rejected] }
+        rejection_reason: { type: string, nullable: true }
+        reviewed_by: { type: integer, nullable: true }
+        reviewed_at: { type: string, format: date-time, nullable: true }
+        reservation: { $ref: "#/components/schemas/Reservation" }
+        reviewer:
+          type: object
+          nullable: true
+          properties:
+            id: { type: integer }
+            name: { type: string }
+    ServiceHourResponse:
+      type: object
+      properties:
+        message: { type: string }
+        data: { $ref: "#/components/schemas/ServiceHour" }
+    Progress:
+      type: object
+      properties:
+        student_id: { type: integer }
+        required_hours: { type: number }
+        approved_hours: { type: number }
+        pending_hours: { type: number }
+        remaining_hours: { type: number, minimum: 0 }
+        percent_complete: { type: number, minimum: 0, maximum: 100 }
+        completed: { type: boolean }
+        pending_submissions: { type: integer }
+        rejected_submissions: { type: integer }
+    CertificatePayload:
+      type: object
+      properties:
+        v: { type: string, example: csht-progress-v1 }
+        student_id: { type: integer }
+        student_name: { type: string }
+        required_hours: { type: number }
+        approved_hours: { type: number }
+        completed: { type: boolean }
+        issued_at: { type: string, format: date-time }
+        expires_at: { type: string, format: date-time }
+    VerificationResult:
+      type: object
+      properties:
+        message: { type: string }
+        valid: { type: boolean }
+        result: { type: string, enum: [valid, tampered, expired, malformed] }
+        data:
+          nullable: true
+          allOf:
+            - $ref: "#/components/schemas/CertificatePayload"
