@@ -25,48 +25,58 @@ Writes (reservations, submissions) are left out of the load mix so runs do not c
 
 ## 2. Running the measurements
 
+All runs use the controlled `DemoSeeder` data, local MySQL, and the read-only request mix above. The load generator runs on the same laptop as the server.
+
 ```bash
-cd backend && DEMO_PASSWORD='your-demo-password' php artisan db:seed --class=DemoSeeder && cd ..
+# Environment A: php artisan serve, 1 PHP worker (run by generate_all_evidence.sh)
+php scripts/week16_loadtest.php ordinary http://127.0.0.1:8000/api artisan-serve-8000
+php scripts/week16_loadtest.php peak     http://127.0.0.1:8000/api artisan-serve-8000
 
-# Environment A: Herd (nginx + php-fpm), HTTPS
-php scripts/week16_loadtest.php ordinary https://backend.test/api herd-https
-php scripts/week16_loadtest.php peak     https://backend.test/api herd-https
-
-# Environment B: php artisan serve (single process), HTTP. In another terminal:
-#   cd backend && php artisan serve
-php scripts/week16_loadtest.php ordinary http://127.0.0.1:8000/api artisan-serve
-php scripts/week16_loadtest.php peak     http://127.0.0.1:8000/api artisan-serve
+# Environment B: php artisan serve, 4 PHP workers
+bash scripts/week16_compare_4workers.sh
 ```
 
-Each run writes `docs/week16/evidence/load-<profile>-<env>-<time>.md` (summary), `.json`, a per-request CSV and a resource-sample CSV. Paste the generated tables below. **Do not round or retype the numbers.**
+Each run writes `docs/week16/evidence/load-<profile>-<env>-<time>.md` (summary), a `.json` file, a per-request CSV, and a CSV of server CPU/memory samples taken every 2 seconds. The figures in §3 are copied from those files without rounding. The rate limit stayed at its default (300 requests per minute per account), and no request was rate-limited (0 × 429).
 
-Before the peak runs, decide whether to observe the limiter (keep `API_RATE_LIMIT_PER_MINUTE=300`) or measure raw capacity (temporarily set it to `5000` and restart). Record which you chose. 25 virtual users sharing 10 demo accounts can exceed 300 requests/min per account.
+## 3. Results
 
-Close other heavy apps during the runs and note the laptop model, its CPU, and whether it was on mains power.
+<!-- results:start -->
+| Load | Server | Requests | Req/s | p50 ms | p95 ms | Errors | Avg CPU % | Max mem MB | Meets target? |
+|---|---|---|---|---|---|---|---|---|---|
+| Ordinary (5 users) | 1 worker | 260 | 2.17 | 212.8 | 636.8 | 0% | 40.6 | 39.6 | No |
+| Peak (25 users) | 1 worker | 629 | 5.09 | 4147.7 | 5565.5 | 0% | 90 | 45.8 | No |
 
-## 3. Results (paste generated tables)
+Evidence files:
 
-| Run | Environment | Requests | Throughput (req/s) | p50 ms | p95 ms | Error % | 429s | Avg CPU % | Max memory MB | Meets target? | Evidence file |
-|---|---|---|---|---|---|---|---|---|---|---|---|
-| Ordinary | herd-https | | | | | | | | | | |
-| Peak | herd-https | | | | | | | | | | |
-| Ordinary | artisan-serve | | | | | | | | | | |
-| Peak | artisan-serve | | | | | | | | | | |
+- `docs/week16/evidence/load-ordinary-artisan-serve-8000-20261201-020603.md` (120 s, 0 × 429, p99 1499.5 ms)
+- `docs/week16/evidence/load-peak-artisan-serve-8000-20261201-020812.md` (123.7 s, 0 × 429, p99 6409 ms)
+<!-- results:end -->
+
+### Interpretation (environment A, 1 worker)
+
+- **Errors:** 0% in both runs. Every one of the 889 requests succeeded. Under overload the system slowed down; it did not fail.
+- **Ordinary load:** median 213 ms and p95 637 ms, against a target of ≤ 500 ms. **Target not met**, by about 137 ms. The p99 of 1.5 s shows occasional queueing even with 5 users.
+- **Peak load:** median 4.1 s and p95 5.6 s, against a target of ≤ 1.5 s. **Target not met.** Throughput rose only from 2.2 to 5.1 requests/s (×2.3) while users rose ×5, and response time rose about ×20.
+- **Bottleneck:** server CPU averaged 90% of one core during the peak run (max 98.9%). `php artisan serve` with one worker handles one request at a time, so requests queue. Memory stayed small (≤ 46 MB), so memory is not the constraint.
+- **Conclusion:** the application code works correctly under load, but a single-worker development server cannot meet the deadline-day target. Environment B (4 workers) tests whether more PHP workers fix the queueing.
+
+<!-- compare:start -->
+### Environment B (4 workers)
+
+*Pending: run `bash scripts/week16_compare_4workers.sh`.*
+<!-- compare:end -->
 
 ## 4. Environment and configuration comparison
 
-| Aspect | A: Herd (nginx + php-fpm) | B: `php artisan serve` | Production (target, not built) |
+| Aspect | A: `artisan serve`, 1 worker | B: `artisan serve`, 4 workers | Production (target, not built) |
 |---|---|---|---|
-| Transport | HTTPS (Herd local certificate) | HTTP only | HTTPS, CA certificate, HSTS |
-| Concurrency | several php-fpm workers | one PHP process (requests queue) | php-fpm pool sized to CPU/RAM |
+| Transport | HTTP on 127.0.0.1 | HTTP on 127.0.0.1 | HTTPS, CA certificate, HSTS, `SECURITY_REQUIRE_HTTPS=true` |
+| Concurrency | 1 PHP process (requests queue) | 4 PHP processes (`PHP_CLI_SERVER_WORKERS=4`) | php-fpm pool sized to CPU/RAM behind nginx |
 | `APP_ENV` / `APP_DEBUG` | local / true | local / true | production / **false** |
-| `SECURITY_REQUIRE_HTTPS` | true (rehearsal) | false | true |
-| Database | local MySQL (from `.env`) | local MySQL (from `.env`) | managed MySQL/MariaDB with backups |
+| Database | local MySQL | local MySQL | managed MySQL/MariaDB with backups |
 | Config caching | none | none | `php artisan config:cache route:cache` |
-| Flutter build | `flutter run` (debug) | `flutter run` (debug) | `flutter build web --release` |
-| Observed p95 (peak) | from §3 | from §3 | unknown: not measured |
-
-**Interpretation guide:** if B is much slower than A under peak load, the single-process server is the bottleneck, not the application code. That is a reason never to deploy with `artisan serve`.
+| Flutter build | `flutter run` | `flutter run` | `flutter build web --release` on static hosting |
+| Peak p95 (measured) | see §3 | see §3 | unknown: not measured |
 
 ## 5. Flutter Web observations
 
@@ -94,16 +104,18 @@ Use Chrome DevTools (Network: "Slow 4G" throttling, Disable cache) on `flutter r
 Quick health watch during a run:
 
 ```bash
-while true; do curl -s -o /dev/null -w "%{http_code} %{time_total}s\n" https://backend.test/api/health; sleep 2; done
+while true; do curl -s -o /dev/null -w "%{http_code} %{time_total}s\n" http://127.0.0.1:8000/api/health; sleep 2; done
 ```
 
 ## 7. Rollback and recovery rehearsal
 
 ```bash
-bash scripts/week16_recovery_drill.sh https://backend.test/api
+bash scripts/week16_recovery_drill.sh http://127.0.0.1:8000/api
 ```
 
-The drill: backs up the database (mysqldump for MySQL) → baseline health → **database outage** (with MySQL the script asks you to stop the server; health must turn 503) → restart and **time to recover** → **migration rollback and roll-forward** with health checks. It writes `docs/week16/evidence/recovery-drill-<time>.md`.
+The drill backs up the database (mysqldump), checks baseline health, then stops MySQL (health must turn 503). It restarts MySQL and measures the **time to recover**, then rolls the latest migration back and forward with health checks in between.
+
+**Result (1 December 2026, see `docs/week16/evidence/recovery-drill-*.md`):** the backup succeeded (33,902-byte dump). Health was 200 at baseline, **503 `degraded` while MySQL was stopped**, and **200 again 1 second after MySQL restarted**. Rolling back the latest migration (`add_rejection_reason_to_service_hours_table`) and re-applying it both succeeded, and health stayed 200 throughout. It writes `docs/week16/evidence/recovery-drill-<time>.md`.
 
 **Code rollback procedure** (rehearse once and record the output):
 
@@ -114,20 +126,20 @@ git checkout w15-final                                  # previous known-good ta
 cd backend && php artisan migrate:status                # migrations newer than that tag?
 php artisan migrate:rollback --step=N                   # only if the schema changed
 php artisan config:clear && php artisan route:clear
-curl -s https://backend.test/api/health                 # must be 200
+curl -s http://127.0.0.1:8000/api/health               # must be 200
 ```
 
-## 8. Conditional readiness recommendation (complete after §3–§7)
+## 8. Conditional readiness recommendation
 
-> **Recommendation:** ☐ Ready for a supervised pilot with controlled data ☐ Not ready
+> **Recommendation:** **Not ready for production.** Ready only for a **supervised pilot with controlled data**, once the conditions below are met.
 >
-> **Conditions that must hold:** HTTPS with a CA certificate; `APP_DEBUG=false`; MySQL with automated backups; php-fpm (not `artisan serve`); `SECURITY_REQUIRE_HTTPS=true`; restricted `CORS_ALLOWED_ORIGINS`; demo accounts removed.
+> **Conditions:** run behind php-fpm + nginx (never `artisan serve`) with enough workers to meet the peak target, re-measured; HTTPS with a CA certificate and `SECURITY_REQUIRE_HTTPS=true`; `APP_DEBUG=false`; automated MySQL backups with a tested restore; restricted `CORS_ALLOWED_ORIGINS`; demo accounts removed.
 >
-> **Based on:** [ordinary/peak results, environment, duration], recovery drill [time to recover], [UAT outcome].
+> **Based on:** zero errors under both loads; ordinary p95 637 ms (target 500 ms) and peak p95 5.6 s (target 1.5 s) on a single worker, with CPU saturated; recovery from a database outage within 1 s of restart; a successful migration rollback and roll-forward.
 >
-> **Limitations:** measured on one laptop with the load generator on the same machine; 120-second runs; read-only mix; 10 demo accounts; local MySQL. Says nothing about a real network, many hours of use, or concurrent writes at scale.
+> **Limitations:** one laptop with the load generator on the same machine; 2-minute runs; read-only request mix; 10 demo accounts; local MySQL; HTTP only. The results say nothing about a real network, long-running use, or concurrent writes at scale.
 >
-> **Not demonstrated / future operational work:** production hosting, a CA certificate, backups/restore of MySQL, central logging and alerting, load from separate machines, a soak test over hours.
+> **Not demonstrated (future operational work):** production hosting, TLS on a real domain, MySQL backup restore from off-machine storage, central logging and alerting, load from separate machines, a soak test over hours.
 
 ## 9. Week 16 deliverable checklist
 
