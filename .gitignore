@@ -28,3 +28,6 @@ node_modules/
 
 # Local database exports
 *.sql
+
+# Local check output (scripts/run_all_checks.sh)
+.checks/
