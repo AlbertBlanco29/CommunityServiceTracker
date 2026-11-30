@@ -62,7 +62,7 @@ Trust boundaries: (a) between the browser and the API, where everything from the
 
 | ID | Objective | Requirement | Chosen control | Rejected alternative (why) | Evidence | Limitation |
 |---|---|---|---|---|---|---|
-| P1 | Confidentiality | Credentials and tokens are not readable in transit | HTTPS via Laravel Herd (`herd secure`); `RequireHttps` middleware refuses plain HTTP when `SECURITY_REQUIRE_HTTPS=true`; HSTS over HTTPS | Redirecting HTTP→HTTPS (the token would already have been sent in clear text) | `sec06_*` tests; adverse test A17 | Local certificate is trusted only on the developer machine |
+| P1 | Confidentiality | Credentials and tokens are not readable in transit | `RequireHttps` middleware refuses plain HTTP when `SECURITY_REQUIRE_HTTPS=true` (default in production); HSTS over HTTPS; TLS terminated by the web server in deployment | Redirecting HTTP→HTTPS (the token would already have been sent in clear text) | `sec06_*` tests | Local development runs over HTTP on 127.0.0.1; HTTPS shown by automated tests, not by a local certificate |
 | P2 | Confidentiality | Passwords cannot be recovered from the database | bcrypt (Laravel `hashed` cast, cost 12) | SHA-256 (fast, so guessing is cheap); reversible encryption (the key would decrypt every password) | `sec10_passwords_are_stored_as_bcrypt_hashes` | Strength depends on users' password choices |
 | P3 | Authenticity | Only signed-in users call protected endpoints | Sanctum bearer tokens with expiry and server-side revocation | JWT (no simple server-side revocation; would need a second key); long-lived tokens | `sec01_*`, `sec02_*`, `sec03_*`; A02–A04 | A stolen token works until it expires (120 min) |
 | P4 | Authorization | Users act only within their role and on their own records | `role:` route middleware + controller checks + ownership queries | Trusting a role sent by the client | `sec04_*`, `sec05_*`; A06–A08, A14 | Only two roles: partner supervisor and adviser roles are not built yet |
@@ -80,7 +80,7 @@ Trust boundaries: (a) between the browser and the API, where everything from the
 
 | Mechanism | Used for | Why it fits | Misuse warning |
 |---|---|---|---|
-| TLS (HTTPS) | All traffic | The only practical way to protect passwords and tokens in transit | A self-signed certificate that users click through teaches people to ignore warnings. Use `herd secure` (trusted locally) or a CA-issued certificate. |
+| TLS (HTTPS) | All traffic | The only practical way to protect passwords and tokens in transit | A self-signed certificate that users click through teaches people to ignore warnings. Use a CA-issued certificate on any shared server. |
 | bcrypt (one-way, salted, slow) | Passwords | Built for passwords, with a per-hash salt and a tunable cost | Never use MD5/SHA-1/SHA-256 for passwords. Never "decrypt" a password. Reset it instead. |
 | SHA-256 (Sanctum) | Stored token lookup | Tokens are long and random, so a fast hash is enough here | This is not acceptable for passwords. |
 | HMAC-SHA256 | Progress statements | Detects any change, and one server both signs and verifies | Compare with `hash_equals` (constant time), check the MAC **before** trusting content, and never reuse `APP_KEY` raw (we derive a separate key). |
@@ -106,7 +106,7 @@ Architecture decision records: [`docs/adr/ADR-001-session-tokens.md`](../adr/ADR
 
 ```bash
 bash scripts/secret_scan.sh            # tracked files, .env ignore check, DB/log files
-cd frontend && flutter build web --dart-define=API_BASE_URL=https://backend.test/api && cd ..
+cd frontend && flutter build web --release && cd ..
 bash scripts/secret_scan.sh --build    # also scans frontend/build/web
 ```
 
@@ -120,7 +120,7 @@ Run against the running API with demo data:
 
 ```bash
 cd backend && DEMO_PASSWORD='your-demo-password' php artisan db:seed --class=DemoSeeder && cd ..
-php scripts/week14_adverse_tests.php https://backend.test/api http://backend.test/api
+php scripts/week14_adverse_tests.php http://127.0.0.1:8000/api
 ```
 
 The script writes `docs/week14/evidence/adverse-tests-<timestamp>.md` with expected vs. actual status codes for altered, expired, invalid and unauthorized requests, plus tamper detection on signed statements. Tokens are redacted. **Attach that generated file. Do not retype the results.**
@@ -141,11 +141,10 @@ The script writes `docs/week14/evidence/adverse-tests-<timestamp>.md` with expec
 | A14 | Student verifies a statement | 403 |
 | A15 | 6 rapid failed logins | 429 |
 | A16 | Security headers present | `nosniff`, `DENY` |
-| A17 | Plain HTTP with HTTPS required | 403 `https_required` |
 
 Automated equivalents run in `php artisan test` (see the Week 15 traceability matrix).
 
-**Flutter Web screenshots to capture** (demo accounts only): sign-in validation error · wrong-password message · "session expired" notice after the token expires (set `SANCTUM_TOKEN_EXPIRATION=1`, wait 1 minute, click refresh) · 403 message when a student account tries an admin action · service-hour form validation (0 hours, 1.005 hours, empty description) · progress card · DevTools *Network* tab showing `https://` requests and **no** token in localStorage (Application → Local Storage is empty).
+**Flutter Web screenshots to capture** (demo accounts only): sign-in validation error · wrong-password message · "session expired" notice after the token expires (set `SANCTUM_TOKEN_EXPIRATION=1`, wait 1 minute, click refresh) · 403 message when a student account tries an admin action · service-hour form validation (0 hours, 1.005 hours, empty description) · progress card · DevTools *Network* tab showing the `Authorization: Bearer` header only on API calls, and **no** token in localStorage (Application → Local Storage is empty).
 
 ---
 
@@ -155,7 +154,7 @@ After these controls, the remaining risks are:
 
 1. **Token theft in the browser.** A script injected into the page (XSS) could read the in-memory token until it expires. The impact is limited by the 120-minute expiry and logout revocation. Flutter's rendering lowers but does not remove XSS risk.
 2. **`APP_KEY` compromise.** Anyone with the key could forge progress statements and decrypt Laravel-encrypted data. Mitigation: `.env` stays off git and shared drives, and the key is rotated if exposed.
-3. **Local-only HTTPS.** The Herd certificate is trusted only on the developer machine. A deployment needs a CA-issued certificate and `SECURITY_REQUIRE_HTTPS=true`.
+3. **No HTTPS in local development.** The local server (`php artisan serve`) runs on HTTP over the loopback interface. HTTPS enforcement is proven by automated tests only. A deployment needs a CA-issued certificate and `SECURITY_REQUIRE_HTTPS=true`.
 4. **Shared-IP throttling.** Students behind one campus NAT share the per-IP part of the limiter key. The email is part of the key, so one student's mistakes do not block another's account.
 5. **Two roles only.** Partner supervisors and advisers from the problem statement are not modelled. Coordinators (admin) verify on their behalf.
 6. **No multi-factor authentication or password reset.** Out of scope for the prototype.
