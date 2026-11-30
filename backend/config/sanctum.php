@@ -50,7 +50,8 @@ return [
     |
     */
 
-    'expiration' => null,
+    // Week 14: bearer tokens expire (minutes). Expired tokens get HTTP 401.
+    'expiration' => (int) env('SANCTUM_TOKEN_EXPIRATION', 120),
 
     /*
     |--------------------------------------------------------------------------

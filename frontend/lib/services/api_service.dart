@@ -14,12 +14,31 @@ class ApiException implements Exception {
   String toString() => 'ApiException($statusCode): $message';
 }
 
+// Week 14: thrown when the bearer token is missing, revoked or expired.
+// The UI responds by clearing the session and returning to sign-in.
+class SessionExpiredException extends ApiException {
+  const SessionExpiredException([
+    String message = 'Your session has expired. Please sign in again.',
+  ]) : super(401, message);
+}
+
 class ApiService {
-  ApiService._();
+  ApiService._([http.Client? client]) : _client = client ?? http.Client();
 
   static final ApiService instance = ApiService._();
 
-  static const String baseUrl = 'http://127.0.0.1:8000/api';
+  // Used only by automated tests to supply a fake HTTP client.
+  factory ApiService.forTesting(http.Client client) => ApiService._(client);
+
+  // Week 14: the API address is configuration, not code. Override with
+  //   flutter run -d chrome --web-port 5050 \
+  //     --dart-define=API_BASE_URL=https://backend.test/api
+  // Only the public API URL is configured here. Never put keys,
+  // passwords or tokens in --dart-define: compiled web assets are public.
+  static const String baseUrl = String.fromEnvironment(
+    'API_BASE_URL',
+    defaultValue: 'http://127.0.0.1:8000/api',
+  );
 
   // =====================================
   // WEEK 13 TEST CONFIGURATION
@@ -37,12 +56,23 @@ class ApiService {
 
   static const String? localAutomationTestMode = null;
 
-  final http.Client _client = http.Client();
+  final http.Client _client;
 
+  // Week 14: the token is kept in memory only (not localStorage), so it
+  // is gone when the tab closes and is not readable by other pages.
   String? _token;
+  DateTime? _expiresAt;
   Map<String, dynamic>? _user;
 
   bool get isAuthenticated => _token != null;
+
+  DateTime? get sessionExpiresAt => _expiresAt;
+
+  void _clearSession() {
+    _token = null;
+    _expiresAt = null;
+    _user = null;
+  }
 
   Map<String, dynamic>? get currentUser => _user;
 
@@ -58,7 +88,15 @@ class ApiService {
       'Content-Type': 'application/json',
     };
 
-    if (authenticated && _token != null) {
+    if (authenticated) {
+      // Do not send a token we already know has expired.
+      final expiresAt = _expiresAt;
+      if (_token == null ||
+          (expiresAt != null && DateTime.now().toUtc().isAfter(expiresAt))) {
+        _clearSession();
+        throw const SessionExpiredException();
+      }
+
       headers['Authorization'] = 'Bearer $_token';
     }
 
@@ -85,6 +123,16 @@ class ApiService {
     final data = decoded is Map
         ? Map<String, dynamic>.from(decoded)
         : <String, dynamic>{'data': decoded};
+
+    // An authenticated call answered 401: the server no longer accepts
+    // this session (expired, revoked or altered token).
+    if (response.statusCode == 401 && _token != null) {
+      _clearSession();
+      throw SessionExpiredException(
+        data['message']?.toString() ??
+            'Your session has expired. Please sign in again.',
+      );
+    }
 
     if (response.statusCode < 200 ||
         response.statusCode >= 300) {
@@ -126,6 +174,7 @@ class ApiService {
     }
 
     _token = data['token'].toString();
+    _expiresAt = DateTime.tryParse(data['expires_at']?.toString() ?? '')?.toUtc();
     _user = Map<String, dynamic>.from(data['user']);
 
     return data;
@@ -148,8 +197,7 @@ class ApiService {
         _decode(response);
       }
     } finally {
-      _token = null;
-      _user = null;
+      _clearSession();
     }
   }
 
@@ -464,12 +512,36 @@ class ApiService {
   }
 
   // =====================================
+  // PROGRESS SUMMARY (remaining hours)
+  // =====================================
+
+  Future<Map<String, dynamic>> getProgress() async {
+    final response = await _client
+        .get(
+          Uri.parse('$baseUrl/progress'),
+          headers: _headers(),
+        )
+        .timeout(const Duration(seconds: 15));
+
+    final result = _decode(response);
+    final data = result['data'];
+
+    if (data is! Map) {
+      throw const ApiException(
+        500,
+        'Invalid progress response.',
+      );
+    }
+
+    return Map<String, dynamic>.from(data);
+  }
+
+  // =====================================
   // CLOSE HTTP CLIENT
   // =====================================
 
   void dispose() {
     _client.close();
-    _token = null;
-    _user = null;
+    _clearSession();
   }
 }

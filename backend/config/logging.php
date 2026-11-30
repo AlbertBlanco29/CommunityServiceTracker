@@ -63,6 +63,8 @@ return [
             'path' => storage_path('logs/laravel.log'),
             'level' => env('LOG_LEVEL', 'debug'),
             'replace_placeholders' => true,
+            // Week 14: redact credentials/tokens from every record.
+            'tap' => [App\Logging\RedactSensitiveData::class],
         ],
 
         'daily' => [
@@ -71,6 +73,8 @@ return [
             'level' => env('LOG_LEVEL', 'debug'),
             'days' => env('LOG_DAILY_DAYS', 14),
             'replace_placeholders' => true,
+            // Week 14: redact credentials/tokens from every record.
+            'tap' => [App\Logging\RedactSensitiveData::class],
         ],
 
         'slack' => [

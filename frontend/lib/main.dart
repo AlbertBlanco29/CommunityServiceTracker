@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'services/api_service.dart';
+import 'validators.dart';
 
 void main() {
   runApp(const CommunityServiceApp());
@@ -227,11 +228,26 @@ InputDecoration appInputDecoration(String label, {IconData? icon}) {
 }
 
 // ======================================================
+// SESSION EXPIRY (WEEK 14)
+// ======================================================
+
+// Clears the navigation stack and shows the sign-in page with a notice.
+void returnToLogin(BuildContext context, String message) {
+  Navigator.of(context).pushAndRemoveUntil(
+    MaterialPageRoute(builder: (_) => LoginScreen(notice: message)),
+    (route) => false,
+  );
+}
+
+// ======================================================
 // LOGIN SCREEN
 // ======================================================
 
 class LoginScreen extends StatefulWidget {
-  const LoginScreen({super.key});
+  // Week 14: optional message, e.g. "Your session has expired".
+  final String? notice;
+
+  const LoginScreen({super.key, this.notice});
 
   @override
   State<LoginScreen> createState() => _LoginScreenState();
@@ -244,6 +260,12 @@ class _LoginScreenState extends State<LoginScreen> {
   bool loading = false;
   bool obscurePassword = true;
   String? error;
+
+  @override
+  void initState() {
+    super.initState();
+    error = widget.notice;
+  }
 
   Future<void> login() async {
     if (emailController.text.trim().isEmpty || passwordController.text.isEmpty) {
@@ -937,25 +959,15 @@ class _ServiceHourFormPageState extends State<ServiceHourFormPage> {
                         controller: hoursController,
                         keyboardType: const TextInputType.numberWithOptions(decimal: true),
                         decoration: appInputDecoration('Completed Hours', icon: Icons.schedule),
-                        validator: (value) {
-                          final parsed = double.tryParse(value ?? '');
-                          if (parsed == null || parsed <= 0 || parsed > 24) {
-                            return 'Enter a value greater than 0 and no more than 24.';
-                          }
-                          return null;
-                        },
+                        validator: validateServiceHours,
                       ),
                       const SizedBox(height: 16),
                       TextFormField(
                         controller: descriptionController,
                         maxLines: 4,
+                        maxLength: maxDescriptionLength,
                         decoration: appInputDecoration('Service Description', icon: Icons.description_outlined),
-                        validator: (value) {
-                          if (value == null || value.trim().isEmpty) {
-                            return 'Please describe the service completed.';
-                          }
-                          return null;
-                        },
+                        validator: validateServiceDescription,
                       ),
                       const SizedBox(height: 22),
                       SizedBox(
@@ -1027,9 +1039,12 @@ class _RejectionReasonPageState extends State<RejectionReasonPage> {
 
   Future<void> submitRejection() async {
     final reason = controller.text.trim();
-    if (reason.isEmpty || submitting || submitted) {
+    if (submitting || submitted) return;
+
+    final problem = validateRejectionReason(reason);
+    if (problem != null) {
       setState(() {
-        error = 'Please enter a reason for rejection.';
+        error = problem;
       });
       return;
     }
@@ -1248,10 +1263,13 @@ class _AdminDashboardState extends State<AdminDashboard> {
         serviceHours = hourRecords;
         loading = false;
       });
+    } on SessionExpiredException catch (e) {
+      if (!mounted) return;
+      returnToLogin(context, e.message);
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        error = e.toString();
+        error = e is ApiException ? e.message : e.toString();
         loading = false;
       });
     }
@@ -1341,6 +1359,8 @@ class _AdminDashboardState extends State<AdminDashboard> {
           approve ? 'Service hours approved.' : 'Service hours rejected.',
         );
       }
+    } on SessionExpiredException catch (e) {
+      if (mounted) returnToLogin(context, e.message);
     } catch (e) {
       if (mounted) {
         showMessage('Unable to process submission: $e');
@@ -1858,6 +1878,14 @@ class _AdminDashboardState extends State<AdminDashboard> {
                     record['description']?.toString() ?? '',
                     style: const TextStyle(color: AppColors.muted, fontSize: 11),
                   ),
+                  if (status == 'rejected' &&
+                      (record['rejection_reason'] ?? '').toString().isNotEmpty) ...[
+                    const SizedBox(height: 6),
+                    Text(
+                      'Rejection reason: ${record['rejection_reason']}',
+                      style: const TextStyle(color: AppColors.clay, fontSize: 11),
+                    ),
+                  ],
                   if (status == 'pending') ...[
                     const SizedBox(height: 13),
                     Row(
@@ -1939,6 +1967,7 @@ class _StudentDashboardState extends State<StudentDashboard> {
   List<Map<String, dynamic>> activities = [];
   List<Map<String, dynamic>> reservations = [];
   List<Map<String, dynamic>> serviceHours = [];
+  Map<String, dynamic>? progress;
 
   @override
   void initState() {
@@ -1957,17 +1986,22 @@ class _StudentDashboardState extends State<StudentDashboard> {
       final activityRecords = await ApiService.instance.getActivities();
       final reservationRecords = await ApiService.instance.getReservations();
       final hourRecords = await ApiService.instance.getServiceHours();
+      final progressRecord = await ApiService.instance.getProgress();
       if (!mounted) return;
       setState(() {
         activities = activityRecords;
         reservations = reservationRecords;
         serviceHours = hourRecords;
+        progress = progressRecord;
         loading = false;
       });
+    } on SessionExpiredException catch (e) {
+      if (!mounted) return;
+      returnToLogin(context, e.message);
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        error = e.toString();
+        error = e is ApiException ? e.message : e.toString();
         loading = false;
       });
     }
@@ -1995,6 +2029,8 @@ class _StudentDashboardState extends State<StudentDashboard> {
           SnackBar(content: Text(result['message']?.toString() ?? 'Reservation successful.')),
         );
       }
+    } on SessionExpiredException catch (e) {
+      if (mounted) returnToLogin(context, e.message);
     } on ApiException catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
@@ -2026,6 +2062,13 @@ class _StudentDashboardState extends State<StudentDashboard> {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Service hours submitted. Awaiting administrator approval.')),
         );
+      }
+    } on SessionExpiredException catch (e) {
+      if (mounted) returnToLogin(context, e.message);
+    } on ApiException catch (e) {
+      // Shows the server's validation message, e.g. a future activity date.
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Submission failed: ${e.message}')));
       }
     } catch (e) {
       if (mounted) {
@@ -2162,6 +2205,10 @@ class _StudentDashboardState extends State<StudentDashboard> {
             width: 240,
             child: statCard('Pending Submissions', '$pending', Icons.pending_actions_outlined, AppColors.gold),
           ),
+          if (progress != null) ...[
+            const SizedBox(height: 15),
+            progressCard(progress!),
+          ],
           const SizedBox(height: 25),
           const Text(
             'Recent Available Activities',
@@ -2169,6 +2216,56 @@ class _StudentDashboardState extends State<StudentDashboard> {
           ),
           const SizedBox(height: 12),
           ...activities.take(3).map(studentActivityCard),
+        ],
+      ),
+    );
+  }
+
+  // Week 13/14: remaining-hour summary calculated by the server.
+  Widget progressCard(Map<String, dynamic> data) {
+    final requiredHours = decimalValue(data['required_hours']);
+    final approvedHours = decimalValue(data['approved_hours']);
+    final remainingHours = decimalValue(data['remaining_hours']);
+    final completed = data['completed'] == true;
+    final double ratio = requiredHours <= 0
+        ? 1.0
+        : (approvedHours / requiredHours).clamp(0.0, 1.0).toDouble();
+
+    return Container(
+      key: const Key('progress-card'),
+      width: double.infinity,
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'Requirement Progress',
+            style: TextStyle(fontWeight: FontWeight.bold, color: AppColors.text),
+          ),
+          const SizedBox(height: 12),
+          LinearProgressIndicator(
+            value: ratio,
+            minHeight: 8,
+            color: AppColors.forest,
+            backgroundColor: AppColors.lightSage,
+          ),
+          const SizedBox(height: 10),
+          Text(
+            completed
+                ? 'Requirement complete: ${approvedHours.toStringAsFixed(2)} of ${requiredHours.toStringAsFixed(2)} hrs approved.'
+                : '${remainingHours.toStringAsFixed(2)} hrs remaining of ${requiredHours.toStringAsFixed(2)} hrs required.',
+            style: const TextStyle(fontSize: 12, color: AppColors.olive),
+          ),
+          const SizedBox(height: 4),
+          const Text(
+            'Only approved hours count. Pending submissions are not included.',
+            style: TextStyle(fontSize: 11, color: AppColors.muted),
+          ),
         ],
       ),
     );
@@ -2368,6 +2465,17 @@ class _StudentDashboardState extends State<StudentDashboard> {
                   statusBadge(record['approval_status']?.toString() ?? ''),
                   if (record['approval_status'] == 'rejected') ...[
                     const SizedBox(height: 10),
+                    if ((record['rejection_reason'] ?? '').toString().isNotEmpty) ...[
+                      Text(
+                        'Reason: ${record['rejection_reason']}',
+                        style: const TextStyle(
+                          color: AppColors.clay,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                    ],
                     const Text(
                       'Your submission was rejected. You can resubmit it from My Reservations.',
                       style: TextStyle(color: AppColors.clay, fontSize: 11),

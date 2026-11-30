@@ -22,9 +22,10 @@ class ReservationController extends Controller
     {
         $user = $request->user();
 
+        // Data minimization: only the student fields the UI needs.
         $query = Reservation::with([
             'activity',
-            'student',
+            'student:id,name,email',
         ])->latest();
 
         if ($user->role !== 'admin') {
@@ -84,7 +85,8 @@ class ReservationController extends Controller
                 [
                     'http_status' => 422,
                     'retryable' => false,
-                    'validation_errors' => $validator->errors()->toArray(),
+                    // Field names only; submitted values are not logged.
+                    'invalid_fields' => $validator->errors()->keys(),
                 ]
             );
 
@@ -119,7 +121,7 @@ class ReservationController extends Controller
                 'Simulated temporary failure. Retry is allowed.',
                 [
                     'activity_id' => $validated['activity_id'],
-                    'request_key' => $requestKey,
+                    
                     'test_mode' => 'transient_once',
                     'http_status' => 503,
                     'retryable' => true,
@@ -195,7 +197,7 @@ class ReservationController extends Controller
 
                 $existingRequest = Reservation::with([
                     'activity',
-                    'student',
+                    'student:id,name,email',
                 ])
                     ->where(
                         'request_key',
@@ -293,7 +295,7 @@ class ReservationController extends Controller
 
                 $reservation->load([
                     'activity',
-                    'student',
+                    'student:id,name,email',
                 ]);
 
                 return [

@@ -71,7 +71,7 @@ class ActivityController extends Controller
         $validated = $request->validate([
             'title' => 'required|string|max:150',
             'category' => 'required|string|max:100',
-            'description' => 'nullable|string',
+            'description' => 'nullable|string|max:2000',
             'location' => 'required|string|max:180',
             'activity_date' => 'required|date|after_or_equal:today',
             'estimated_hours' => 'required|integer|min:1|max:24',
@@ -100,7 +100,7 @@ class ActivityController extends Controller
         $validated = $request->validate([
             'title' => 'sometimes|required|string|max:150',
             'category' => 'sometimes|required|string|max:100',
-            'description' => 'nullable|string',
+            'description' => 'nullable|string|max:2000',
             'location' => 'sometimes|required|string|max:180',
             'activity_date' => 'sometimes|required|date',
             'estimated_hours' => 'sometimes|required|integer|min:1|max:24',

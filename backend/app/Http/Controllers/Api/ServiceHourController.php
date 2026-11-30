@@ -27,10 +27,11 @@ class ServiceHourController extends Controller
             ], 403);
         }
 
+        // Data minimization: limited user columns in nested records.
         $query = ServiceHour::with([
             'reservation.activity',
-            'reservation.student',
-            'reviewer',
+            'reservation.student:id,name,email',
+            'reviewer:id,name',
         ])->latest();
 
         // Students can only view their own submissions.
@@ -62,7 +63,10 @@ class ServiceHourController extends Controller
         }
 
         $validated = $request->validate([
-            'reservation_id' => 'required|integer|exists:reservations,id',
+            // Week 14: no "exists" rule. Ownership is checked below and an
+            // unknown or foreign reservation gets the same 404, so record
+            // ids cannot be probed through different error messages.
+            'reservation_id' => 'required|integer|min:1',
             'hours' => 'required|numeric|gt:0|max:24',
             'description' => 'required|string|max:2000',
         ]);
@@ -144,7 +148,7 @@ class ServiceHourController extends Controller
                 return [
                     'service_hour' => $serviceHour->load([
                         'reservation.activity',
-                        'reservation.student',
+                        'reservation.student:id,name,email',
                     ]),
                 ];
             }, 3);
@@ -156,16 +160,15 @@ class ServiceHourController extends Controller
             }
 
             $this->recordLog(
-                $user->id,
-                'service_hour_submission',
-                1,
-                'success',
-                'Student successfully submitted service hours.',
-                [
-                    'service_hour_id' => $result['service_hour']->id,
-                    'reservation_id' => $validated['reservation_id'],
-                ]
-            );
+    $user->id,
+    'service_hour_submission',
+    1,
+    'success',
+    'Student successfully submitted service hours.',
+    [
+        'service_hour_id' => $result['service_hour']->id,
+    ]
+);
 
             return response()->json([
                 'message' => 'Service hours submitted successfully. Awaiting administrator approval.',
@@ -269,8 +272,8 @@ class ServiceHourController extends Controller
                 return [
                     'service_hour' => $record->fresh([
                         'reservation.activity',
-                        'reservation.student',
-                        'reviewer',
+                        'reservation.student:id,name,email',
+                        'reviewer:id,name',
                     ]),
                 ];
             }, 3);
@@ -323,7 +326,7 @@ class ServiceHourController extends Controller
         }
 
         $validated = $request->validate([
-            'reason' => 'required|string|max:1000',
+            'reason' => 'required|string|min:5|max:1000',
         ]);
 
         try {
@@ -354,8 +357,8 @@ class ServiceHourController extends Controller
                 return [
                     'service_hour' => $record->fresh([
                         'reservation.activity',
-                        'reservation.student',
-                        'reviewer',
+                        'reservation.student:id,name,email',
+                        'reviewer:id,name',
                     ]),
                 ];
             }, 3);
@@ -374,7 +377,8 @@ class ServiceHourController extends Controller
                 'Administrator rejected the service-hour submission.',
                 [
                     'service_hour_id' => $serviceHour->id,
-                    'reason' => $validated['reason'],
+                    // Free text may contain personal details: log length only.
+                    'reason_length' => mb_strlen($validated['reason']),
                 ]
             );
 
