@@ -31,3 +31,7 @@ node_modules/
 
 # Local check output (scripts/run_all_checks.sh)
 .checks/
+
+# Raw macOS screenshots: only the renamed copies in */evidence/screenshots/ are evidence
+Screen Shot *.png
+Screenshot *.png

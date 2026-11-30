@@ -49,7 +49,7 @@ W15=(
   backend/app backend/config backend/database backend/tests '!backend/tests/Feature/OpenApiContractTest.php'
   frontend/test docs/week15 scripts/week15_regression.sh
 )
-W16=( docs/week16 scripts/week16_loadtest.php scripts/week16_recovery_drill.sh )
+W16=( docs/week16 scripts/week16_loadtest.php scripts/week16_recovery_drill.sh scripts/week16_compare_4workers.sh )
 W17=(
   docs/week17 docs/openapi.yaml docs/adr/ADR-004-architecture-and-database.md
   backend/tests/Feature/OpenApiContractTest.php README.md backend/README.md frontend/README.md
@@ -82,7 +82,7 @@ else
   echo "Committing new evidence and documents per week:"
   commit "Week 14: evidence and submission document" docs/week14
   commit "Week 15: evidence and submission document" docs/week15
-  commit "Week 16: evidence and submission document" docs/week16
+  commit "Week 16: evidence, 4-worker comparison and submission document" docs/week16 scripts/week16_compare_4workers.sh
   commit "Week 17: UAT records and submission document" docs/week17 docs/openapi.yaml README.md
   commit "Week 18: portfolio, evidence summary and submission document" docs/week18 docs/portfolio docs/EVIDENCE_INDEX.md docs/evidence-run-*.md
 fi
