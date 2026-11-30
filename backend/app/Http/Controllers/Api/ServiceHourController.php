@@ -67,7 +67,9 @@ class ServiceHourController extends Controller
             // unknown or foreign reservation gets the same 404, so record
             // ids cannot be probed through different error messages.
             'reservation_id' => 'required|integer|min:1',
-            'hours' => 'required|numeric|gt:0|max:24',
+            // D-03 fix: the column stores 2 decimals, so reject values that
+            // would be silently rounded (0.001 used to be saved as 0.00).
+            'hours' => 'required|numeric|decimal:0,2|gt:0|max:24',
             'description' => 'required|string|max:2000',
         ]);
 
@@ -87,6 +89,15 @@ class ServiceHourController extends Controller
                     return [
                         'error' => 'Reservation not found or does not belong to you.',
                         'http_status' => 404,
+                    ];
+                }
+
+                // D-01 fix: attendance cannot be claimed for an activity
+                // that has not happened yet.
+                if ($reservation->activity->activity_date->toDateString() > today()->toDateString()) {
+                    return [
+                        'error' => 'Service hours can only be submitted on or after the activity date.',
+                        'http_status' => 422,
                     ];
                 }
 
@@ -127,6 +138,7 @@ class ServiceHourController extends Controller
                         'hours' => $validated['hours'],
                         'description' => $validated['description'],
                         'approval_status' => 'pending',
+                        'rejection_reason' => null,
                         'reviewed_by' => null,
                         'reviewed_at' => null,
                     ]);
@@ -349,9 +361,9 @@ class ServiceHourController extends Controller
                     'approval_status' => 'rejected',
                     'reviewed_by' => $user->id,
                     'reviewed_at' => now(),
-                    'description' => $record->description
-                        . "\n\nAdministrator rejection reason: "
-                        . $validated['reason'],
+                    // D-04 fix: the student's own description is no longer
+                    // modified; the reason has its own field.
+                    'rejection_reason' => $validated['reason'],
                 ]);
 
                 return [

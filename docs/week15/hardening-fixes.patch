@@ -1,0 +1,168 @@
+diff --git a/backend/app/Http/Controllers/Api/AuthController.php b/backend/app/Http/Controllers/Api/AuthController.php
+index a4900ec..c5e83f2 100644
+--- a/backend/app/Http/Controllers/Api/AuthController.php
++++ b/backend/app/Http/Controllers/Api/AuthController.php
+@@ -16,9 +16,20 @@ class AuthController extends Controller
+ 
+     public function register(Request $request): JsonResponse
+     {
++        $this->normalizeEmail($request);
++
+         $validated = $request->validate([
+             'name' => ['required', 'string', 'max:255'],
+-            'email' => ['required', 'email', 'max:255', 'unique:users,email'],
++            'email' => [
++                'required', 'email', 'max:255',
++                // D-02 fix: uniqueness ignores capitalisation, including
++                // older rows that were saved with capitals.
++                function (string $attribute, mixed $value, \Closure $fail) {
++                    if (User::whereRaw('LOWER(email) = ?', [$value])->exists()) {
++                        $fail('The email has already been taken.');
++                    }
++                },
++            ],
+             // Week 14: minimum strength. Stored with bcrypt (see User casts).
+             'password' => ['required', 'string', 'confirmed', Password::min(8)->letters()->numbers()],
+         ]);
+@@ -40,12 +51,14 @@ class AuthController extends Controller
+ 
+     public function login(Request $request): JsonResponse
+     {
++        $this->normalizeEmail($request);
++
+         $validated = $request->validate([
+             'email' => ['required', 'email', 'max:255'],
+             'password' => ['required', 'string', 'max:255'],
+         ]);
+ 
+-        $user = User::where('email', $validated['email'])->first();
++        $user = User::whereRaw('LOWER(email) = ?', [$validated['email']])->first();
+ 
+         if (! $user || ! Hash::check($validated['password'], $user->password)) {
+             // Same message whether the email exists or not (no account
+@@ -94,6 +107,14 @@ class AuthController extends Controller
+         ]);
+     }
+ 
++    /** D-02 fix: one account per address, however it is typed. */
++    private function normalizeEmail(Request $request): void
++    {
++        if (is_string($request->input('email'))) {
++            $request->merge(['email' => strtolower(trim($request->input('email')))]);
++        }
++    }
++
+     private function sessionResponse(User $user, string $message, int $status = 200): JsonResponse
+     {
+         $expiresAt = now()->addMinutes((int) config('sanctum.expiration'));
+diff --git a/backend/app/Http/Controllers/Api/ServiceHourController.php b/backend/app/Http/Controllers/Api/ServiceHourController.php
+index 27cde06..79790d6 100644
+--- a/backend/app/Http/Controllers/Api/ServiceHourController.php
++++ b/backend/app/Http/Controllers/Api/ServiceHourController.php
+@@ -67,7 +67,9 @@ class ServiceHourController extends Controller
+             // unknown or foreign reservation gets the same 404, so record
+             // ids cannot be probed through different error messages.
+             'reservation_id' => 'required|integer|min:1',
+-            'hours' => 'required|numeric|gt:0|max:24',
++            // D-03 fix: the column stores 2 decimals, so reject values that
++            // would be silently rounded (0.001 used to be saved as 0.00).
++            'hours' => 'required|numeric|decimal:0,2|gt:0|max:24',
+             'description' => 'required|string|max:2000',
+         ]);
+ 
+@@ -90,6 +92,15 @@ class ServiceHourController extends Controller
+                     ];
+                 }
+ 
++                // D-01 fix: attendance cannot be claimed for an activity
++                // that has not happened yet.
++                if ($reservation->activity->activity_date->toDateString() > today()->toDateString()) {
++                    return [
++                        'error' => 'Service hours can only be submitted on or after the activity date.',
++                        'http_status' => 422,
++                    ];
++                }
++
+                 if (!in_array($reservation->status, [
+                     'reserved',
+                     'completed',
+@@ -127,6 +138,7 @@ class ServiceHourController extends Controller
+                         'hours' => $validated['hours'],
+                         'description' => $validated['description'],
+                         'approval_status' => 'pending',
++                        'rejection_reason' => null,
+                         'reviewed_by' => null,
+                         'reviewed_at' => null,
+                     ]);
+@@ -349,9 +361,9 @@ class ServiceHourController extends Controller
+                     'approval_status' => 'rejected',
+                     'reviewed_by' => $user->id,
+                     'reviewed_at' => now(),
+-                    'description' => $record->description
+-                        . "\n\nAdministrator rejection reason: "
+-                        . $validated['reason'],
++                    // D-04 fix: the student's own description is no longer
++                    // modified; the reason has its own field.
++                    'rejection_reason' => $validated['reason'],
+                 ]);
+ 
+                 return [
+diff --git a/backend/app/Models/ServiceHour.php b/backend/app/Models/ServiceHour.php
+index 197451d..66b40f7 100644
+--- a/backend/app/Models/ServiceHour.php
++++ b/backend/app/Models/ServiceHour.php
+@@ -15,6 +15,7 @@ class ServiceHour extends Model
+         'hours',
+         'description',
+         'approval_status',
++        'rejection_reason',
+         'reviewed_by',
+         'reviewed_at',
+     ];
+diff --git a/backend/config/app.php b/backend/config/app.php
+index ad485dc..7b49bd4 100644
+--- a/backend/config/app.php
++++ b/backend/config/app.php
+@@ -68,7 +68,9 @@ return [
+     |
+     */
+ 
+-    'timezone' => 'UTC',
++    // Week 15 (D-01): activity dates are compared by local calendar day.
++    // Set APP_TIMEZONE=Asia/Manila in .env for the Philippine schedule.
++    'timezone' => env('APP_TIMEZONE', 'UTC'),
+ 
+     /*
+     |--------------------------------------------------------------------------
+diff --git a/backend/database/migrations/2026_11_13_000001_add_rejection_reason_to_service_hours_table.php b/backend/database/migrations/2026_11_13_000001_add_rejection_reason_to_service_hours_table.php
+new file mode 100644
+index 0000000..109f385
+--- /dev/null
++++ b/backend/database/migrations/2026_11_13_000001_add_rejection_reason_to_service_hours_table.php
+@@ -0,0 +1,26 @@
++<?php
++
++use Illuminate\Database\Migrations\Migration;
++use Illuminate\Database\Schema\Blueprint;
++use Illuminate\Support\Facades\Schema;
++
++/**
++ * Week 15 fix D-04: keep the coordinator's rejection reason in its own
++ * column instead of appending it to the student's description.
++ */
++return new class extends Migration
++{
++    public function up(): void
++    {
++        Schema::table('service_hours', function (Blueprint $table) {
++            $table->text('rejection_reason')->nullable()->after('approval_status');
++        });
++    }
++
++    public function down(): void
++    {
++        Schema::table('service_hours', function (Blueprint $table) {
++            $table->dropColumn('rejection_reason');
++        });
++    }
++};

@@ -16,9 +16,20 @@ class AuthController extends Controller
 
     public function register(Request $request): JsonResponse
     {
+        $this->normalizeEmail($request);
+
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:255'],
-            'email' => ['required', 'email', 'max:255', 'unique:users,email'],
+            'email' => [
+                'required', 'email', 'max:255',
+                // D-02 fix: uniqueness ignores capitalisation, including
+                // older rows that were saved with capitals.
+                function (string $attribute, mixed $value, \Closure $fail) {
+                    if (User::whereRaw('LOWER(email) = ?', [$value])->exists()) {
+                        $fail('The email has already been taken.');
+                    }
+                },
+            ],
             // Week 14: minimum strength. Stored with bcrypt (see User casts).
             'password' => ['required', 'string', 'confirmed', Password::min(8)->letters()->numbers()],
         ]);
@@ -40,12 +51,14 @@ class AuthController extends Controller
 
     public function login(Request $request): JsonResponse
     {
+        $this->normalizeEmail($request);
+
         $validated = $request->validate([
             'email' => ['required', 'email', 'max:255'],
             'password' => ['required', 'string', 'max:255'],
         ]);
 
-        $user = User::where('email', $validated['email'])->first();
+        $user = User::whereRaw('LOWER(email) = ?', [$validated['email']])->first();
 
         if (! $user || ! Hash::check($validated['password'], $user->password)) {
             // Same message whether the email exists or not (no account
@@ -92,6 +105,14 @@ class AuthController extends Controller
         return response()->json([
             'message' => 'Logout successful.',
         ]);
+    }
+
+    /** D-02 fix: one account per address, however it is typed. */
+    private function normalizeEmail(Request $request): void
+    {
+        if (is_string($request->input('email'))) {
+            $request->merge(['email' => strtolower(trim($request->input('email')))]);
+        }
     }
 
     private function sessionResponse(User $user, string $message, int $status = 200): JsonResponse

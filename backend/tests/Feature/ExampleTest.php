@@ -2,18 +2,17 @@
 
 namespace Tests\Feature;
 
-// use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
 class ExampleTest extends TestCase
 {
     /**
-     * A basic test example.
+     * The framework health route responds.
+     * (The original test requested "/", which renders a Vite-built page
+     * and fails when front-end assets are not built.)
      */
-    public function test_the_application_returns_a_successful_response(): void
+    public function test_the_application_health_route_responds(): void
     {
-        $response = $this->get('/');
-
-        $response->assertStatus(200);
+        $this->get('/up')->assertStatus(200);
     }
 }
