@@ -68,7 +68,9 @@ return [
     |
     */
 
-    'timezone' => 'UTC',
+    // Week 15 (D-01): activity dates are compared by local calendar day.
+    // Set APP_TIMEZONE=Asia/Manila in .env for the Philippine schedule.
+    'timezone' => env('APP_TIMEZONE', 'UTC'),
 
     /*
     |--------------------------------------------------------------------------

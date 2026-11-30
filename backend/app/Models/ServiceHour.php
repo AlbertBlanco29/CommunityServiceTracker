@@ -15,6 +15,7 @@ class ServiceHour extends Model
         'hours',
         'description',
         'approval_status',
+        'rejection_reason',
         'reviewed_by',
         'reviewed_at',
     ];

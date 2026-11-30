@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:frontend/main.dart';
+import 'package:frontend/services/api_service.dart';
 
 void main() {
   testWidgets('Community Service Tracker login page loads',
@@ -68,6 +69,17 @@ void main() {
     await tester.pump();
 
     expect(find.text('Use a number with at most 2 decimal places, e.g. 3.5'), findsOneWidget);
+  });
+
+  test('D-07 network failures show a friendly message without internal URLs', () {
+    final message = friendlyError(
+      Exception('ClientException: Failed to fetch, uri=http://127.0.0.1:8000/api/activities'),
+    );
+
+    expect(message, 'Cannot reach the server right now. Check your connection and try again.');
+    expect(message.contains('127.0.0.1'), isFalse);
+    expect(friendlyError(const ApiException(403, 'You do not have permission to perform this action.')),
+        'You do not have permission to perform this action.');
   });
 
   for (final size in const [Size(375, 812), Size(768, 1024), Size(1440, 900)]) {
