@@ -7,12 +7,13 @@
 | Item | Plan |
 |---|---|
 | Objective | Confirm that students and a coordinator can complete the normal path, understand error and recovery messages, and use the app on a phone and a laptop |
-| Build under test | Git tag `uat-1` (record the commit id: ________) |
+| Build under test | Commit `dd3f9b4` (main branch on GitHub) |
 | Environment | Flutter Web (`flutter run -d chrome --web-port 5050 --release`) → `http://127.0.0.1:8000/api` (`php artisan serve`), demo data from `DemoSeeder` |
 | Participants | At least 3 students (classmates outside the team) and 1 person acting as coordinator. Record a **role and a code only** (S1, S2, C1), never names or contact details |
 | Consent | Read the consent line aloud and tick it in the session sheet: *"You are testing software with made-up data. You can stop any time. We record what happens, not who you are."* |
 | Facilitator rule | Give the scenario card, then observe. Do not help unless the participant is stuck for more than 2 minutes (record it as an assist) |
-| Approval | Instructor or adviser approves this plan before sessions (signature/date: ____________) |
+| Approval | Verbal approval from the instructor to complete Week 17 with a developer-run walkthrough (reported by the student; recorded 1 December 2026) |
+| How it was run | No external participants were available before the deadline. The developer ran all 12 scenarios; results are in `UAT_RESULTS.md`. Sections 4 and 5 stay as the template for a real session with users |
 | Exit criteria | All **must-pass** scenarios pass for ≥ 3 of 4 participants; no open *critical* finding; every finding has a disposition |
 
 ## 2. Roles and controlled data
@@ -45,7 +46,7 @@ Reset between sessions: `DEMO_PASSWORD=… php artisan migrate:fresh --seed --se
 | UAT-11 | S (phone) | Repeat UAT-03 and UAT-07 on a phone-sized screen (Chrome device toolbar or a real phone on the same Wi-Fi) | No cut-off text or buttons; everything reachable | ✔ |
 | UAT-12 | S | "The server is having problems. Try to reserve." (facilitator enables `transient_once`) | The app retries and the reservation succeeds; the participant understands what happened | |
 
-## 4. Session sheet (one per participant)
+## 4. Session sheet (template for a real session with users; not yet used)
 
 | Participant code | Role | Device / browser | Date | Consent ✔ | Facilitator |
 |---|---|---|---|---|---|
@@ -59,7 +60,7 @@ Reset between sessions: `DEMO_PASSWORD=… php artisan migrate:fresh --seed --se
 
 Ease rating after the session (1 = very hard, 5 = very easy): ____ · One thing to improve: ________________
 
-## 5. Findings log and dispositions
+## 5. Findings log and dispositions (template; this week's findings F-01 to F-04 are in `UAT_RESULTS.md`)
 
 Severity: **Critical** = blocks the normal path or exposes data · **Major** = workaround needed · **Minor** = cosmetic or wording.
 Disposition: **Fix now** (retest before the final build) · **Defer** (goes to known limitations, with a reason) · **Reject** (with a reason, e.g. out of scope).
@@ -71,9 +72,9 @@ Disposition: **Fix now** (retest before the final build) · **Defer** (goes to k
 
 **Retest:** for every *Fix now* finding, rerun the scenario with at least one participant (or the facilitator, if the participant is unavailable; mark it as such), plus `php artisan test` and `flutter test`. Record the date and result in the table above.
 
-## 6. UAT summary (complete after retest)
+## 6. UAT summary (developer-run walkthrough, 1 December 2026)
 
-- Participants: __ students, __ coordinator · Sessions held: ________ · Build: ________
-- Must-pass scenarios passed: __ / __ · Findings: __ critical, __ major, __ minor · Fixed and retested: __ · Deferred: __
-- Decision: ☐ Accepted for demonstration with controlled data ☐ Accepted with conditions: ________ ☐ Not accepted
+- Participants: 0 external; developer only · Build: `dd3f9b4`
+- Scenarios passed: 12 / 12 (UAT-08 through the API only) · Findings: 0 critical, 1 major, 3 minor · Fixed and retested: 1 (F-01) · Deferred: 3
+- Decision: ☑ Accepted for demonstration with controlled data, on condition that a session with real students and a coordinator is held before any pilot
 - This acceptance covers the prototype with demo data only. It does **not** authorize use with real student records or deployment.
