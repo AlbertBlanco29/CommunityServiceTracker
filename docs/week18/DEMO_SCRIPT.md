@@ -5,13 +5,14 @@ Target: about 10 minutes of live demo, then the evidence map and questions. Prac
 ## 0. Thirty minutes before
 
 ```bash
-# Start MySQL first (Herd/DBngin/XAMPP or: brew services start mysql)
+# Start MySQL first
 cd backend
 DEMO_PASSWORD='…' php artisan migrate:fresh --seed --seeder=DemoSeeder   # controlled data, fresh state
 php artisan test                                                         # must be all green
-curl -s https://backend.test/api/health                                  # 200 ok
+PHP_CLI_SERVER_WORKERS=4 php artisan serve &                             # API on :8000
+curl -s http://127.0.0.1:8000/api/health                                 # 200 ok
 cd ../frontend
-flutter run -d chrome --web-port 5050 --release --dart-define=API_BASE_URL=https://backend.test/api
+flutter run -d chrome --web-port 5050 --release
 ```
 
 - Close every other tab and app. Turn off notifications. Set the browser zoom to 110%.
@@ -34,17 +35,17 @@ flutter run -d chrome --web-port 5050 --release --dart-define=API_BASE_URL=https
 
 | Show | How | Expected |
 |---|---|---|
-| Unauthorized | Student account → admin action (run `php scripts/week14_adverse_tests.php https://backend.test/api` and scroll to A06) | 403 |
+| Unauthorized | Student account → admin action (run `php scripts/week14_adverse_tests.php http://127.0.0.1:8000/api` and scroll to A06) | 403 |
 | Altered statement | Same script, A13 | 422 `tampered` |
 | Expired session | Set `SANCTUM_TOKEN_EXPIRATION=1` before the demo, wait, click refresh | Sign-in page with an "expired" notice |
 | Transient failure + recovery | Set `localAutomationTestMode = 'transient_once'`, restart, reserve | Succeeds on attempt 2; `automation_logs`: `failed` → `recovered` |
-| Unavailable service | `bash scripts/week16_recovery_drill.sh` (or show its saved report) | Health 503 → 200 after restore |
+| Unavailable service | Show the saved recovery-drill report (`docs/week16/evidence/recovery-drill-*.md`) | Health 503 → 200 after restore |
 
 ## 3. Prepared fallback (if live fails)
 
 | Failure | Fallback (decide in advance, rehearse once) |
 |---|---|
-| API will not start / Herd down | Switch to `php artisan serve` and `--dart-define=API_BASE_URL=http://127.0.0.1:8000/api` (say that HTTPS enforcement is then off) |
+| API will not start | Check MySQL is running, then `php artisan config:clear` and start `php artisan serve` again |
 | Flutter build fails | Play the screen recording `docs/week18/evidence/demo-recording.mp4` recorded on ____ (commit ____) |
 | Database broken | `migrate:fresh --seed --seeder=DemoSeeder` (≈10 s) |
 | No projector or laptop | Printed evidence index + screenshots folder on a USB drive |
