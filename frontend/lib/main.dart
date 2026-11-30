@@ -231,6 +231,13 @@ InputDecoration appInputDecoration(String label, {IconData? icon}) {
 // SESSION EXPIRY (WEEK 14)
 // ======================================================
 
+// Week 16 (D-07): never show raw exception text (it exposed the internal
+// API URL, e.g. "ClientException: Failed to fetch, uri=http://...").
+String friendlyError(Object e) {
+  if (e is ApiException) return e.message;
+  return 'Cannot reach the server right now. Check your connection and try again.';
+}
+
 // Clears the navigation stack and shows the sign-in page with a notice.
 void returnToLogin(BuildContext context, String message) {
   Navigator.of(context).pushAndRemoveUntil(
@@ -1269,7 +1276,7 @@ class _AdminDashboardState extends State<AdminDashboard> {
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        error = e is ApiException ? e.message : e.toString();
+        error = friendlyError(e);
         loading = false;
       });
     }
@@ -2001,7 +2008,7 @@ class _StudentDashboardState extends State<StudentDashboard> {
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        error = e is ApiException ? e.message : e.toString();
+        error = friendlyError(e);
         loading = false;
       });
     }

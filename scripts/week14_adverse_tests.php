@@ -8,11 +8,11 @@
  * docs/week14/evidence/adverse-tests-<timestamp>.md
  *
  * Prerequisites:
- *   1. API running (e.g. Herd: https://backend.test)
+ *   1. API running (e.g. php artisan serve on http://127.0.0.1:8000)
  *   2. Demo data: DEMO_PASSWORD=... php artisan db:seed --class=DemoSeeder
  *
  * Usage (from the repository root):
- *   php scripts/week14_adverse_tests.php https://backend.test/api [http://backend.test/api]
+ *   php scripts/week14_adverse_tests.php http://127.0.0.1:8000/api [http-url-when-SECURITY_REQUIRE_HTTPS=true]
  *
  * The optional second URL is the plain-HTTP address, used to show that
  * HTTP is refused when SECURITY_REQUIRE_HTTPS=true.
@@ -21,7 +21,7 @@
 
 require __DIR__.'/lib/http.php';
 
-$base = rtrim($argv[1] ?? 'https://backend.test/api', '/');
+$base = rtrim($argv[1] ?? 'http://127.0.0.1:8000/api', '/');
 $httpBase = isset($argv[2]) ? rtrim($argv[2], '/') : null;
 $root = dirname(__DIR__);
 $password = prompt_secret('Demo password (DEMO_PASSWORD): ');
