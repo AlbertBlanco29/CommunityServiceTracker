@@ -43,12 +43,16 @@ Each run writes `docs/week16/evidence/load-<profile>-<env>-<time>.md` (summary),
 <!-- results:start -->
 | Load | Server | Requests | Req/s | p50 ms | p95 ms | Errors | Avg CPU % | Max mem MB | Meets target? |
 |---|---|---|---|---|---|---|---|---|---|
+| Ordinary (5 users) | 4 workers | 266 | 2.22 | 177.2 | 362.2 | 0% | 33.9 | 68.9 | Yes |
 | Ordinary (5 users) | 1 worker | 260 | 2.17 | 212.8 | 636.8 | 0% | 40.6 | 39.6 | No |
+| Peak (25 users) | 4 workers | 705 | 5.69 | 3812.4 | 4157.8 | 0% | 95.4 | 76.1 | No |
 | Peak (25 users) | 1 worker | 629 | 5.09 | 4147.7 | 5565.5 | 0% | 90 | 45.8 | No |
 
 Evidence files:
 
+- `docs/week16/evidence/load-ordinary-artisan-serve-4-workers-20261201-024357.md` (120.1 s, 0 × 429, p99 680.7 ms)
 - `docs/week16/evidence/load-ordinary-artisan-serve-8000-20261201-020603.md` (120 s, 0 × 429, p99 1499.5 ms)
+- `docs/week16/evidence/load-peak-artisan-serve-4-workers-20261201-024606.md` (124 s, 0 × 429, p99 4800.2 ms)
 - `docs/week16/evidence/load-peak-artisan-serve-8000-20261201-020812.md` (123.7 s, 0 × 429, p99 6409 ms)
 <!-- results:end -->
 
@@ -61,9 +65,25 @@ Evidence files:
 - **Conclusion:** the application code works correctly under load, but a single-worker development server cannot meet the deadline-day target. Environment B (4 workers) tests whether more PHP workers fix the queueing.
 
 <!-- compare:start -->
-### Environment B (4 workers)
+### Environment B (4 workers) and comparison
 
-*Pending: run `bash scripts/week16_compare_4workers.sh`.*
+| Measure | Ordinary, 1 worker | Ordinary, 4 workers | Peak, 1 worker | Peak, 4 workers |
+|---|---|---|---|---|
+| Requests completed | 260 | 266 | 629 | 705 |
+| Throughput (req/s) | 2.17 | 2.22 | 5.09 | 5.69 (+12%) |
+| Median (p50) | 212.8 ms | 177.2 ms | 4,147.7 ms | 3,812.4 ms |
+| p95 | 636.8 ms | **362.2 ms** | 5,565.5 ms | 4,157.8 ms (−25%) |
+| p99 | 1,499.5 ms | 680.7 ms | 6,409 ms | 4,800.2 ms |
+| Errors | 0% | 0% | 0% | 0% |
+| Avg / max PHP CPU | 40.6% / 89.3% | 33.9% / 87.8% | 90% / 98.9% | 95.4% / 99.6% |
+| Max PHP memory | 39.6 MB | 68.9 MB | 45.8 MB | 76.1 MB |
+| Meets target? | No | **Yes** | No | No |
+
+- **Ordinary load:** 4 workers bring p95 down from 637 ms to 362 ms and p99 from 1.5 s to 0.68 s. **The ordinary target (≤ 500 ms) is met.** Requests no longer wait behind each other at this load.
+- **Peak load:** 4 workers improve p95 by 25% and throughput by 12%, but p95 is still 4.2 s against a 1.5 s target. **The peak target is not met in either configuration.**
+- **Why the gain is limited:** total PHP CPU stayed near 100% in both peak runs (about one core's worth), and the same laptop was also running MySQL and the load generator. Adding PHP workers cannot help when the machine itself is the limit. Meeting the peak target needs more CPU (a server, not a shared laptop), a production stack (php-fpm + nginx with OPcache and `config:cache`/`route:cache`), and a re-measurement from a separate machine.
+- **Memory** grew from about 46 MB to 76 MB with 4 workers. That is still small, so memory is not a constraint.
+
 <!-- compare:end -->
 
 ## 4. Environment and configuration comparison
@@ -76,20 +96,21 @@ Evidence files:
 | Database | local MySQL | local MySQL | managed MySQL/MariaDB with backups |
 | Config caching | none | none | `php artisan config:cache route:cache` |
 | Flutter build | `flutter run` | `flutter run` | `flutter build web --release` on static hosting |
-| Peak p95 (measured) | see §3 | see §3 | unknown: not measured |
+| Peak p95 (measured) | 5,565.5 ms | 4,157.8 ms | unknown: not measured |
+| Ordinary p95 (measured) | 636.8 ms | 362.2 ms | unknown: not measured |
 
 ## 5. Flutter Web observations
 
-Use Chrome DevTools (Network: "Slow 4G" throttling, Disable cache) on `flutter run -d chrome --web-port 5050 --release`.
+Observed on 1 December 2026 in Chrome DevTools, with `flutter run -d chrome --web-port 5050` (debug build) against `php artisan serve` and the demo accounts. Screenshots: `docs/week16/evidence/screenshots/`.
 
-| Observation | How | Result (fill in) | Screenshot |
+| Observation | How | Result | Evidence |
 |---|---|---|---|
-| First load time and transferred size | Network tab, hard reload | | |
-| Loading indicator shown while data loads | Student dashboard on Slow 4G | | |
-| Error state when the API is stopped | Stop the API, press refresh | | |
-| Session-expired notice | `SANCTUM_TOKEN_EXPIRATION=1`, wait, refresh | | |
-| Layout at 375 px, 768 px, 1440 px | Device toolbar | | |
-| Reservation retry visible to the user | `localAutomationTestMode = 'transient_once'` | | |
+| First load: requests and size | Network tab, *Disable cache*, hard reload | **242 requests, 53.7 MB transferred** (57.6 MB resources). This is the **debug** build, which ships unminified code. A `--release` build is much smaller and must be measured before any deployment. | Figure 1 |
+| Loading indicator | Throttling *Slow 4G*, sign in | Spinner shown on the Sign In button; sign-in took about 1.1 s and each dashboard API call about 0.6–0.7 s under Slow 4G | Figure 2 |
+| Error state with the API stopped | Stop `php artisan serve`, press the app's refresh icon | Error card with a **Try Again** button; the app did not crash. **Finding D-07:** the message showed raw exception text, including the internal API URL (`ClientException: Failed to fetch, uri=http://127.0.0.1:8000/api/activities`). Fixed and **retested**: it now reads "Cannot reach the server right now. Check your connection and try again." with no internal address. | Figures 3 and 4 |
+| Session-expired notice | `SANCTUM_TOKEN_EXPIRATION=1`, wait, press refresh | Returned to sign-in with "Your session has expired. Please sign in again." | Week 14, Figure 6 |
+| Responsive layout | Device toolbar at 400 px; desktop at 1440 px | Cards stack in one column and the bottom navigation stays usable; no overflow. Automated check at 375, 768 and 1440 px (`RESP01`) passed. | Week 14, Figures 7 and 9 |
+| Reservation retry visible to the user | Automated (Flutter `retries a 503 once…`; backend `rel02_*`) | Recovered on attempt 2 with the same request key; covered by tests rather than a screenshot | Week 15 test output |
 
 ## 6. Monitoring and health signals
 
@@ -135,7 +156,7 @@ curl -s http://127.0.0.1:8000/api/health               # must be 200
 >
 > **Conditions:** run behind php-fpm + nginx (never `artisan serve`) with enough workers to meet the peak target, re-measured; HTTPS with a CA certificate and `SECURITY_REQUIRE_HTTPS=true`; `APP_DEBUG=false`; automated MySQL backups with a tested restore; restricted `CORS_ALLOWED_ORIGINS`; demo accounts removed.
 >
-> **Based on:** zero errors under both loads; ordinary p95 637 ms (target 500 ms) and peak p95 5.6 s (target 1.5 s) on a single worker, with CPU saturated; recovery from a database outage within 1 s of restart; a successful migration rollback and roll-forward.
+> **Based on:** zero errors in all four runs (1,860 requests). With 4 workers the ordinary load meets its target (p95 362 ms), but the peak load does not in either configuration (p95 5.6 s with 1 worker, 4.2 s with 4 workers, against a 1.5 s target), and the laptop's CPU was saturated. The API recovered from a database outage within 1 s of restart, and a migration rollback and roll-forward both succeeded.
 >
 > **Limitations:** one laptop with the load generator on the same machine; 2-minute runs; read-only request mix; 10 demo accounts; local MySQL; HTTP only. The results say nothing about a real network, long-running use, or concurrent writes at scale.
 >

@@ -4,11 +4,11 @@
  * Week 16 controlled load test (no extra tools needed: PHP + curl).
  *
  * Usage (from the repository root, API running, DemoSeeder data loaded):
- *   php scripts/week16_loadtest.php ordinary https://backend.test/api [label]
- *   php scripts/week16_loadtest.php peak     https://backend.test/api [label]
+ *   php scripts/week16_loadtest.php ordinary http://127.0.0.1:8000/api [label]
+ *   php scripts/week16_loadtest.php peak     http://127.0.0.1:8000/api [label]
  *   php scripts/week16_loadtest.php smoke    http://127.0.0.1:8000/api [label]
  *
- * "label" names the environment in the report, e.g. herd-fpm or artisan-serve.
+ * "label" names the environment in the report, e.g. artisan-serve or artisan-serve-4-workers.
  *
  * Writes to docs/week16/evidence/:
  *   load-<profile>-<label>-<stamp>.md     summary table (paste into report)
@@ -43,7 +43,7 @@ $mix = [
 ];
 
 $profileName = $argv[1] ?? 'smoke';
-$base = rtrim($argv[2] ?? 'https://backend.test/api', '/');
+$base = rtrim($argv[2] ?? 'http://127.0.0.1:8000/api', '/');
 $label = preg_replace('/[^a-z0-9_-]/i', '-', $argv[3] ?? 'local');
 
 if (! isset($profiles[$profileName])) {

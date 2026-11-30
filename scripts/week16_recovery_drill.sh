@@ -11,12 +11,12 @@
 #   5. Rollback rehearsal: latest migration rolled back and re-applied,
 #      with health checks in between.
 #
-# Usage:  bash scripts/week16_recovery_drill.sh https://backend.test/api
+# Usage:  bash scripts/week16_recovery_drill.sh http://127.0.0.1:8000/api
 # Output: docs/week16/evidence/recovery-drill-<stamp>.md
 # ------------------------------------------------------------------
 set -uo pipefail
 
-BASE="${1:-https://backend.test/api}"
+BASE="${1:-http://127.0.0.1:8000/api}"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 BACKEND="$ROOT/backend"
 OUT="$ROOT/docs/week16/evidence"
