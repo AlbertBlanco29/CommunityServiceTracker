@@ -8,7 +8,7 @@
 |---|---|
 | Objective | Confirm that students and a coordinator can complete the normal path, understand error and recovery messages, and use the app on a phone and a laptop |
 | Build under test | Git tag `uat-1` (record the commit id: ________) |
-| Environment | Flutter Web (`flutter run -d chrome --web-port 5050 --release`) → `https://backend.test/api`, demo data from `DemoSeeder` |
+| Environment | Flutter Web (`flutter run -d chrome --web-port 5050 --release`) → `http://127.0.0.1:8000/api` (`php artisan serve`), demo data from `DemoSeeder` |
 | Participants | At least 3 students (classmates outside the team) and 1 person acting as coordinator. Record a **role and a code only** (S1, S2, C1), never names or contact details |
 | Consent | Read the consent line aloud and tick it in the session sheet: *"You are testing software with made-up data. You can stop any time. We record what happens, not who you are."* |
 | Facilitator rule | Give the scenario card, then observe. Do not help unless the participant is stuck for more than 2 minutes (record it as an assist) |

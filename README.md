@@ -14,7 +14,7 @@ scripts/    Evidence scripts: adverse tests, regression, load test, recovery dri
 
 ## 1. Requirements
 
-- PHP 8.2+ with Composer (Laravel Herd on macOS includes both)
+- PHP 8.2+ with Composer
 - MySQL/MariaDB running locally (the team's `.env` uses `community_service_db`). Tests do not need it: they use in-memory SQLite
 - Flutter SDK 3.24+ (Dart 3.5+) and Chrome
 - Git
@@ -36,29 +36,22 @@ DEMO_PASSWORD='choose-a-demo-password' php artisan db:seed --class=DemoSeeder
 
 Already have a `.env` from Week 13? Copy the block under `# Community Service Hours Tracker` from `.env.example` into it, then run `php artisan config:clear`. Everything has a safe default, so this is optional except `APP_TIMEZONE=Asia/Manila`.
 
-### Run over HTTPS (recommended, Week 14)
+### Run the API
 
 ```bash
-cd backend
-herd link backend      # serves this folder as backend.test
-herd secure backend    # locally trusted certificate → https://backend.test
+cd backend && php artisan serve      # http://127.0.0.1:8000
+# More throughput locally: PHP_CLI_SERVER_WORKERS=4 php artisan serve
 ```
 
-Then set `APP_URL=https://backend.test` and `SECURITY_REQUIRE_HTTPS=true` in `.env`, and run `php artisan config:clear`.
-
-### Or run over plain HTTP (quick start)
-
-```bash
-cd backend && php artisan serve      # http://127.0.0.1:8000  (keep SECURITY_REQUIRE_HTTPS=false)
-```
+Local development uses plain HTTP, so keep `SECURITY_REQUIRE_HTTPS=false`. HTTPS enforcement is verified by the automated tests (`sec06_*`). In any shared or deployed environment, put the API behind a web server with a CA-issued TLS certificate (nginx/Apache + php-fpm) and set `SECURITY_REQUIRE_HTTPS=true`.
 
 ## 3. Frontend setup
 
 ```bash
 cd frontend
 flutter pub get
-flutter run -d chrome --web-port 5050 --dart-define=API_BASE_URL=https://backend.test/api
-# HTTP quick start: leave out --dart-define (defaults to http://127.0.0.1:8000/api)
+flutter run -d chrome --web-port 5050
+# Another API address: add --dart-define=API_BASE_URL=https://your-server/api
 ```
 
 Use **port 5050**. The API only accepts browser calls from the origins in `CORS_ALLOWED_ORIGINS` (default: `http://localhost:5050` and `http://127.0.0.1:5050`). For another port, add it there.
@@ -100,13 +93,14 @@ The individual scripts are below. Run them from the repository root with the API
 
 | Week | Command | Output |
 |---|---|---|
-| 14 | `php scripts/week14_adverse_tests.php https://backend.test/api http://backend.test/api` | `docs/week14/evidence/adverse-tests-*.md` |
+| 14 | `php scripts/week14_adverse_tests.php http://127.0.0.1:8000/api` | `docs/week14/evidence/adverse-tests-*.md` |
 | 14 | `bash scripts/secret_scan.sh --build` (after `flutter build web`) | `docs/week14/evidence/secret-scan-*.txt` |
 | 15 | `bash scripts/week15_regression.sh` (commit first) | `docs/week15/evidence/*` |
 | 16 | `php scripts/week16_loadtest.php ordinary\|peak <api-url> <env-label>` | `docs/week16/evidence/load-*` |
-| 16 | `bash scripts/week16_recovery_drill.sh https://backend.test/api` | `docs/week16/evidence/recovery-drill-*.md` |
+| 16 | `bash scripts/week16_compare_4workers.sh` (4-worker comparison) | `docs/week16/evidence/load-*-artisan-serve-4-workers-*` |
+| 16 | `bash scripts/week16_recovery_drill.sh http://127.0.0.1:8000/api` | `docs/week16/evidence/recovery-drill-*.md` |
 
-The scripts ask for the demo password, or read `DEMO_PASSWORD` from the shell. Tokens are never written to evidence files. Add `INSECURE=1` only if your local certificate is not trusted.
+The scripts ask for the demo password, or read `DEMO_PASSWORD` from the shell. Tokens are never written to evidence files. 
 
 ## 7. API
 

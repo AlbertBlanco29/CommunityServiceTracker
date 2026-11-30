@@ -27,7 +27,7 @@ What the prototype **demonstrates** is separate from what is **future operationa
 |---|---|---|---|
 | R1 | Automated tests run on in-memory SQLite, where `lockForUpdate` has no effect | Fast, isolated tests with no database server | Run the suite once against a throw-away MySQL database (ADR-004) |
 | R2 | Performance measured on one laptop, 120 s runs, read-only mix | Course scope | Load from separate machines; soak test; mixed writes |
-| R3 | HTTPS certificate is local (Herd) | Development only | CA-issued certificate; `SECURITY_REQUIRE_HTTPS=true` |
+| R3 | Local development runs over HTTP (`php artisan serve`); HTTPS proven by automated tests only | Loopback traffic only | CA-issued certificate; `SECURITY_REQUIRE_HTTPS=true` |
 | R4 | Token in browser memory can be read by injected script (XSS) until it expires | Short expiry and revocation reduce the impact | Content-Security-Policy on the web host; consider HttpOnly cookie sessions |
 | R5 | `APP_KEY` compromise allows statement forgery | Key kept out of git | Secret storage on the host; documented rotation |
 | R6 | No central logging, alerting or uptime monitoring | Local logs suffice for the course | Ship logs to a monitored store; alert on `/api/health` |
