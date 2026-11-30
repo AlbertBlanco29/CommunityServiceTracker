@@ -1,0 +1,88 @@
+
+
+
+
+
+
+
+
+
+   FAIL  Tests\Feature\Api\AuthenticationTest
+  ⨯ sec16 email addresses are case insensitive                           0.92s  
+
+   FAIL  Tests\Feature\Api\ServiceHourWorkflowTest
+  ⨯ fr06 rejection reason is stored separately from student description  0.21s  
+  ⨯ val05 hours more precise than two decimals are rejected              0.03s  
+  ⨯ val07 hours cannot be submitted before the activity date             0.03s  
+  ────────────────────────────────────────────────────────────────────────────  
+   FAILED  Tests\Feature\Api\AuthenticationTest > sec16 email addresses are…    
+  Expected response status code [422] but received 201.
+Failed asserting that 201 is identical to 422.
+
+  at tests/Feature/Api/AuthenticationTest.php:182
+    178▕             'name' => 'Alice Again',
+    179▕             'email' => 'alice@test.local',
+    180▕             'password' => 'Passw0rd1',
+    181▕             'password_confirmation' => 'Passw0rd1',
+  ➜ 182▕         ])->assertStatus(422)->assertJsonValidationErrors('email');
+    183▕ 
+    184▕         // And the owner can sign in however they type it.
+    185▕         $this->postJson('/api/login', ['email' => 'ALICE@test.local', 'password' => 'Passw0rd1'])
+    186▕             ->assertOk();
+
+  ────────────────────────────────────────────────────────────────────────────  
+   FAILED  Tests\Feature\Api\ServiceHourWorkflowTest > fr06 rejection reason…   
+  Failed asserting that two strings are identical.
+  -'Original student text.'
+  +'Original student text.
+  +
+  +Administrator rejection reason: Missing supervisor signature.'
+  
+
+  at tests/Feature/Api/ServiceHourWorkflowTest.php:110
+    106▕         $this->actingAsAdmin();
+    107▕ 
+    108▕         $this->patchJson("/api/service-hours/{$record->id}/reject", ['reason' => 'Missing supervisor signature.'])
+    109▕             ->assertOk()
+  ➜ 110▕             ->assertJsonPath('data.description', 'Original student text.')
+    111▕             ->assertJsonPath('data.rejection_reason', 'Missing supervisor signature.');
+    112▕     }
+    113▕ 
+    114▕     public function test_fr05_pending_submission_cannot_be_submitted_twice(): void
+
+  ────────────────────────────────────────────────────────────────────────────  
+   FAILED  Tests\Feature\Api\ServiceHourWorkflowTest > val05 hours more prec…   
+  Expected response status code [422] but received 201.
+Failed asserting that 201 is identical to 422.
+
+  at tests/Feature/Api/ServiceHourWorkflowTest.php:151
+    147▕         Sanctum::actingAs($student);
+    148▕ 
+    149▕         // 0.001 passes "greater than zero" but would be stored as 0.00 hours.
+    150▕         $this->submit($this->reservationFor($student)->id, 0.001)
+  ➜ 151▕             ->assertStatus(422)
+    152▕             ->assertJsonValidationErrors('hours');
+    153▕ 
+    154▕         $this->submit($this->reservationFor($student)->id, 1.25)->assertCreated();
+    155▕     }
+
+  ────────────────────────────────────────────────────────────────────────────  
+   FAILED  Tests\Feature\Api\ServiceHourWorkflowTest > val07 hours cannot be…   
+  Expected response status code [422] but received 201.
+Failed asserting that 201 is identical to 422.
+
+  at tests/Feature/Api/ServiceHourWorkflowTest.php:177
+    173▕         $student = User::factory()->student()->create();
+    174▕         $future = $this->reservationFor($student, ['activity_date' => now()->addWeek()->toDateString()]);
+    175▕         Sanctum::actingAs($student);
+    176▕ 
+  ➜ 177▕         $this->submit($future->id)->assertStatus(422);
+    178▕         $this->assertDatabaseCount('service_hours', 0);
+    179▕     }
+    180▕ }
+    181▕
+
+
+  Tests:    4 failed (6 assertions)
+  Duration: 1.51s
+

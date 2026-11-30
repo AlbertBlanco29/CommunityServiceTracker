@@ -1,0 +1,20 @@
+
+
+
+
+
+
+
+
+
+   PASS  Tests\Feature\Api\AuthenticationTest
+  ✓ sec16 email addresses are case insensitive                           0.40s  
+
+   PASS  Tests\Feature\Api\ServiceHourWorkflowTest
+  ✓ fr06 rejection reason is stored separately from student description  0.13s  
+  ✓ val05 hours more precise than two decimals are rejected              0.03s  
+  ✓ val07 hours cannot be submitted before the activity date             0.02s  
+
+  Tests:    4 passed (14 assertions)
+  Duration: 0.67s
+

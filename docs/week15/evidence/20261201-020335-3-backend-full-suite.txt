@@ -1,0 +1,124 @@
+
+   PASS  Tests\Unit\ExampleTest
+  ✓ that true is true                                                    0.01s  
+
+
+
+
+
+
+
+
+
+   PASS  Tests\Feature\Api\ActivityManagementTest
+  ✓ fr02 admin creates updates lists and deletes an activity             0.37s  
+  ✓ fr02 student can list and view activities                            0.03s  
+  ✓ val02 missing required fields return 422 with field errors           0.02s  
+  ✓ val02 estimated hours boundaries                                     0.03s  
+  ✓ val02 capacity boundaries                                            0.03s  
+  ✓ val02 title length and date boundaries                               0.04s  
+  ✓ val02 description length is capped                                   0.02s  
+  ✓ fr02 capacity cannot drop below existing reservations                0.03s  
+  ✓ fr02 activity with reservations cannot be deleted                    0.02s  
+  ✓ int03 unknown activity returns json 404                              0.02s  
+
+   PASS  Tests\Feature\Api\AuthenticationTest
+  ✓ fr01 login returns expiring token and minimal user                   0.07s  
+  ✓ sec14 wrong password and unknown email get the same generic 401      0.03s  
+  ✓ val01 login with invalid input returns 422                           0.02s  
+  ✓ sec01 protected endpoint without token returns 401 json              0.04s  
+  ✓ sec01 malformed token returns 401                                    0.02s  
+  ✓ sec02 expired token is rejected                                      0.04s  
+  ✓ sec02 token stops working after configured lifetime                  0.05s  
+  ✓ sec03 logout revokes the token server side                           0.05s  
+  ✓ sec09 repeated failed logins are throttled                           0.06s  
+  ✓ sec10 passwords are stored as bcrypt hashes                          0.03s  
+  ✓ sec10 weak password is rejected at registration                      0.02s  
+  ✓ sec15 registration cannot create an admin                            0.02s  
+  ✓ sec16 email addresses are case insensitive                           0.05s  
+  ✓ sec11 failed login log contains no password or raw email             0.07s  
+
+   PASS  Tests\Feature\Api\AuthorizationTest
+  ✓ sec04 student cannot create update or delete activities              0.30s  
+  ✓ sec04 student cannot approve or reject service hours                 0.03s  
+  ✓ sec04 student cannot verify progress statements                      0.02s  
+  ✓ sec04 admin cannot submit hours or reserve                           0.02s  
+  ✓ sec04 role sent by client is ignored                                 0.03s  
+  ✓ sec05 student sees only their own reservations and hours             0.03s  
+  ✓ sec05 student cannot submit hours for another students reservation   0.02s  
+  ✓ sec05 unknown and foreign reservations look identical                0.02s  
+  ✓ sec05 student progress ignores a student id parameter                0.03s  
+  ✓ sec12 nested student records expose only needed fields               0.03s  
+
+   PASS  Tests\Feature\Api\ProgressAndHealthTest
+  ✓ fr07 only approved hours count toward remaining hours                0.06s  
+  ✓ fr07 boundary exactly required hours is complete and never negative  0.03s  
+  ✓ fr07 admin can view a students progress but must name one            0.03s  
+  ✓ rel04 health reports ok with no personal data                        0.01s  
+  ✓ rel04 health reports 503 when the database is unavailable            0.02s  
+
+   PASS  Tests\Feature\Api\ProgressCertificateTest
+  ✓ fr08 issued statement verifies and contains no email                 0.05s  
+  ✓ sec13 altered hours are detected                                     0.03s  
+  ✓ sec13 altered signature is detected                                  0.03s  
+  ✓ sec13 statement signed with another key is rejected                  0.03s  
+  ✓ sec13 expired statement is reported as expired                       0.03s  
+  ✓ sec13 malformed statement is rejected                                0.03s  
+
+   PASS  Tests\Feature\Api\ReservationReliabilityTest
+  ✓ fr03 student reserves an available activity                          0.04s  
+  ✓ rel01 retrying with the same request key does not duplicate          0.03s  
+  ✓ rel01 request key cannot be reused by another student                0.03s  
+  ✓ rel02 transient failure is recovered on retry                        0.03s  
+  ✓ rel03 persistent failure stops after three attempts and is routed    0.03s  
+  ✓ rel03 failure simulator is ignored outside local                     0.02s  
+  ✓ rel03 attempt header is bounded to three                             0.02s  
+  ✓ fr03 full activity is refused                                        0.04s  
+  ✓ fr03 duplicate reservation by same student is refused                0.03s  
+  ✓ val03 invalid reservation payload returns 422                        0.02s  
+  ✓ fr03 unknown activity returns 404                                    0.02s  
+
+   PASS  Tests\Feature\Api\SafeLoggingTest
+  ✓ sec11 file log channels have the redaction tap                       0.04s  
+  ✓ sec11 redaction tap removes passwords and tokens from log output     0.02s  
+  ✓ sec11 automation log rows are scrubbed before saving                 0.02s  
+  ✓ sec11 rejection reason text is not copied into logs                  0.03s  
+  ✓ sec11 invalid reservation values are not logged                      0.02s  
+
+   PASS  Tests\Feature\Api\ServiceHourWorkflowTest
+  ✓ fr07 complete normal path from activity to completion                0.07s  
+  ✓ fr06 rejected submission can be corrected and resubmitted            0.04s  
+  ✓ fr06 rejection reason is stored separately from student description  0.03s  
+  ✓ fr05 pending submission cannot be submitted twice                    0.03s  
+  ✓ fr05 approved submission cannot be approved again or rejected        0.03s  
+  ✓ val04 hours boundaries                                               0.06s  
+  ✓ val05 hours more precise than two decimals are rejected              0.03s  
+  ✓ val06 description and reason lengths                                 0.04s  
+  ✓ val07 hours cannot be submitted before the activity date             0.02s  
+
+   PASS  Tests\Feature\Api\TransportAndHeadersTest
+  ✓ sec06 plain http is refused when https is required                   0.03s  
+  ✓ sec06 https request is accepted and gets hsts                        0.02s  
+  ✓ sec06 login over http is refused before credentials are checked      0.02s  
+  ✓ sec07 api responses carry security headers                           0.02s  
+  ✓ sec08 cors allows the configured flutter origin                      0.01s  
+  ✓ sec08 cors does not allow an unknown origin                          0.01s  
+  ✓ int01 cors preflight from flutter origin succeeds                    0.01s  
+  ✓ int02 errors are json even without an accept header                  0.02s  
+  ✓ int02 wrong http method returns json 405                             0.02s  
+
+   PASS  Tests\Feature\DemoSeederTest
+  ✓ demo seeder refuses to run without a password                        0.04s  
+  ✓ demo seeder creates controlled fictional data and is rerunnable      0.09s  
+
+   PASS  Tests\Feature\ExampleTest
+  ✓ the application health route responds                                0.06s  
+
+   PASS  Tests\Feature\OpenApiContractTest
+  ✓ int04 openapi is valid yaml with version 3                           0.06s  
+  ✓ int04 every implemented route is documented and vice versa           0.04s  
+  ✓ int04 every protected operation documents 401                        0.04s  
+
+  Tests:    86 passed (301 assertions)
+  Duration: 3.50s
+

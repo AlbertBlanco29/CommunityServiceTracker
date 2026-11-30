@@ -1,0 +1,5 @@
+Week 15 regression run 20261201-020335
+Commit: 6dbbc36 (uncommitted changes present)
+Machine: Darwin x86_64
+PHP: 8.2.4
+Flutter: Flutter 3.24.5 • channel [user-branch] • unknown source
